@@ -1,0 +1,1041 @@
+import sys.io.File;
+import sys.FileSystem;
+
+using StringTools;
+
+enum ScopeType {
+	GlobalScope; // global
+	FuncScope; // functions
+	StructScope; // structs
+	LoopScope; // loops
+	BlockScope; // if elif else
+}
+
+enum Token {
+    Word(text:String);     // var, func, i64, 100
+    Str(text:String);      // str: "Arthur", 'he llo'
+    Comment(text:String); // comments
+    Scope(obj : MhScope); // Scopes
+    Expression(obj : MhExpression); // expressions
+    
+    FuncT(obj : MhFunc);
+    StructT(obj : MhStruct);
+    ClassT(obj : MhClass);
+    IfT(obj : MhIf);
+    ForT(obj : MhFor);
+    WhileT(obj : MhWhile);
+    VarT(obj : MhVar);
+    
+    
+    Equal; // =
+    Less; // <
+    More; // >
+    
+    Plus; // +
+    Minus; // -
+    Mul; // *
+    Div; // '/'
+    
+    LCBrace; // {
+    RCBrace; // }
+    
+    LQBrace; // [
+    RQBrace; // ]
+    
+    LParen; // (
+    RParen; // )
+    
+    Dot; // .
+    Comma; // ,
+    
+    Not; // !
+    Or; // |
+    And; // &
+    
+    Colon; // :
+    CloseEXPR; // ;
+    
+    EndLine(pos : Int); // end line of text
+    EoF; // end file
+    
+    // keywords
+    ImportKw; // import
+    AsKw; // as
+    VarKw; // var
+    ConstKw; // const
+    StructKw; // struct
+    ClassKw; // class
+    ExtendsKw; // extends
+    FuncKw; // func
+    IfKw; // if
+    ElifKw; // elif
+    ElseKw; // else
+    ForKw; // for
+    InKw; // in
+    WhileKw; // while
+    ReturnKw; // return
+    
+    Nothing; // idk
+}
+
+class Main {
+	public static var skip_codes : Array<Int> = [9, 10, 13, 32];
+	public static var service_codes : Array<Int> = [58, 59, 60, 61, 62, 45, 43, 42, 47, 40, 41, 91, 93, 123, 125, 44, 46];
+	public static var closing : Array<Int> = [34, 39];
+	public static var commentary_code : Int = 35;
+	
+	public static var expr_parse_stop_list : Array<Token> = [StructKw, ClassKw, FuncKw, IfKw, ElifKw, ElseKw, ForKw, WhileKw];
+	
+    static function main() {file_parser();}
+    
+    static function file_parser() {
+        var path = "main.mh";
+		
+        if (!FileSystem.exists(path)) {
+            trace("Not found: " + path);
+            return;
+        }
+        
+        var rawText : String = File.getContent(path);
+        var text_source : String = rawText.replace("\r\n", "\n");
+        
+        var tokens : Array<Token> = lexer(text_source);
+        for (i in tokens) {
+        	//trace(i);
+        }
+        
+        var brace_checker_c : Int = global_brace_counter(tokens, LCBrace, RCBrace);
+        var brace_checker_q : Int = global_brace_counter(tokens, LQBrace, RQBrace);
+        var brace_checker_p : Int = global_brace_counter(tokens, LParen, RParen);
+        
+        var brace_checker : Int = abs(brace_checker_c) + abs(brace_checker_q) + abs(brace_checker_p);
+        
+        if (brace_checker != 0) {
+        	if (brace_checker_c > 0) {trace('Error : { not closed');}
+        	if (brace_checker_c < 0) {trace('Error : } not closed');}
+        	if (brace_checker_q > 0) {trace('Error : [ not closed');}
+        	if (brace_checker_q < 0) {trace('Error : ] not closed');}
+        	if (brace_checker_p > 0) {trace('Error : ( not closed');}
+        	if (brace_checker_p < 0) {trace('Error : ) not closed');}
+        	Sys.exit(1);
+        }
+        
+        var tree : Array<Token> = global_tree_parse(tokens, FuncKw, FuncScope);
+		tree = functions_parse(tree);
+        
+        for (i in tree) {
+			trace(i);
+		}
+  	}
+        
+	static function lexer(text : String) : Array<Token> {
+        var max_len : Int = text.length;
+        var cont : Bool = true;
+        
+        var current_pos : Int = 0;
+        
+        var tokens : Array<Token> = [];
+        
+        var end_line_counter : Int = 0;
+        
+        while (cont) {
+        	if (current_pos < max_len) {
+        	
+        		var current_code : Int = text.charCodeAt(current_pos);
+        		var is_contains_service : Bool = service_codes.contains(current_code);
+        		var is_contains_skip : Bool = skip_codes.contains(current_code);
+        		var is_contains : Bool = is_contains_skip || is_contains_service;
+        		
+        		if (!is_contains) {
+        			var is_contains_closing : Bool = closing.contains(current_code);
+        			
+        			if (is_contains_closing) {
+						var new_pos : Int = to_closing(text, current_pos, max_len, current_code);
+        				tokens.push(Str(text.substring(current_pos, new_pos+1)));
+        				current_pos = new_pos;
+					}
+					else {
+						var is_commentary : Bool = (current_code == commentary_code);
+						
+						if (is_commentary) {
+							var new_pos : Int = to_end_of_line(text, current_pos, max_len);
+        					tokens.push(Comment(text.substring(current_pos, new_pos)));
+        					current_pos = new_pos-1;
+						}
+						else {
+        					var new_pos : Int = word_parser(text, current_pos, max_len);
+        					var word_raw : String = text.substring(current_pos, new_pos);
+        					var raw_token : Token = tokenize_word(word_raw);
+        					var trans_token : Token;
+        					if (raw_token == Nothing) {
+        						trans_token = Word(word_raw);
+        					}
+        					else {
+        						trans_token = raw_token;
+        					}
+        					tokens.push(trans_token);
+        					current_pos = new_pos-1;
+        				}
+        			}
+        		}
+        		else {
+					if (is_contains_service) {
+						tokens.push(tokenize_system(text.charAt(current_pos)));
+					}
+					else {
+						if (current_code == 10) {
+							end_line_counter += 1;
+							tokens.push(EndLine(end_line_counter));
+						}
+					}
+				}
+        	}
+        	else {cont = false;}
+        	current_pos += 1;
+        }
+        tokens.push(EoF);
+        return tokens;
+    }
+    
+    static inline function word_parser(text : String, position : Int, max_pos : Int) : Int {
+    	var cont : Bool = true;
+    	var new_pos : Int = position;
+    	while (cont) {
+    		new_pos += 1;
+    		if (new_pos < max_pos) {
+	    		var chr : Int = text.charCodeAt(new_pos);
+    			if (skip_codes.contains(chr) || service_codes.contains(chr)) {
+    					cont = false;
+    			}
+    		}
+    		else {
+    			cont = false;
+    		}
+    	}
+    	
+    	return new_pos;
+    }
+    
+    static inline function to_closing(text : String, position : Int, max_pos : Int, closing_code : Int) : Int {
+    	var cont : Bool = true;
+    	var new_pos : Int = position;
+    	while (cont) {
+    		new_pos += 1;
+    		if (new_pos < max_pos) {
+	    		var chr : Int = text.charCodeAt(new_pos);
+    			if (closing.contains(chr) && chr==closing_code) {
+    					cont = false;
+    			}
+    		}
+    		else {
+    			cont = false;
+    		}
+    	}
+    	
+    	return new_pos;
+    }
+    
+    static inline function to_end_of_line(text : String, position : Int, max_pos : Int) : Int {
+    	var cont : Bool = true;
+    	var new_pos : Int = position;
+    	while (cont) {
+    		new_pos += 1;
+    		if (new_pos < max_pos) {
+	    		var chr : Int = text.charCodeAt(new_pos);
+    			if (chr==10) {
+    					cont = false;
+    			}
+    		}
+    		else {
+    			cont = false;
+    		}
+    	}
+    	
+    	return new_pos;
+    }
+    
+    static inline function tokenize_system(text : String) : Token {
+    	return switch (text) {
+    		case "=": Equal;
+    		case "<": Less;
+    		case ">": More;
+    		case "+": Plus;
+    		case "-": Minus;
+    		case "*": Mul;
+    		case "/": Div;
+    		case "{": LCBrace;
+    		case "}": RCBrace;
+    		case "[": LQBrace;
+    		case "]": RQBrace;
+    		case "(": LParen;
+    		case ")": RParen;
+    		case ".": Dot;
+    		case ",": Comma;
+    		case "!": Not;
+    		case "|": Or;
+    		case "&": And;
+    		case ":": Colon;
+    		case ";": CloseEXPR;
+    		case _: Nothing;
+    	};
+    }
+    
+    static inline function tokenize_word(text : String) : Token {
+    	return switch (text) {
+    		case "import": ImportKw;
+    		case "as": AsKw;
+    		case "var": VarKw;
+    		case "const": ConstKw;
+    		case "struct": StructKw;
+    		case "class": ClassKw;
+    		case "extends": ExtendsKw;
+    		case "func": FuncKw;
+    		case "if": IfKw;
+    		case "elif": ElifKw;
+    		case "else": ElseKw;
+    		case "for": ForKw;
+    		case "in": InKw;
+    		case "while": WhileKw;
+    		case "return": ReturnKw;
+    		case _: Nothing;
+    	};
+    }
+    
+    static inline function global_brace_counter(tokens : Array<Token>, opensym : Token, closesym : Token) : Int {
+    	var count : Int = 0;
+    	for (i in tokens) {
+    		if (i == opensym) {count += 1;}
+    		if (i == closesym) {count -= 1;}
+    	}
+    	return count;
+    }
+
+    public static inline function abs(value:Int):Int {
+		return value < 0 ? -value : value;
+	}
+	
+	// build tree
+	public static function global_tree_parse(tokens : Array<Token>, scope_token : Token, scope_type : ScopeType, parent : MhScope = null, openbrace : Token = LCBrace, closebrace : Token = RCBrace) : Array<Token> {
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		var new_tokens : Array<Token> = [];
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			var new_position : Int;
+			
+			if (current_token == scope_token) {
+				new_position = toToken(tokens, position, openbrace);
+				var inner_scope = get_scope(tokens, new_position, openbrace, closebrace);
+				var mhscopeinner : MhScope = new MhScope(inner_scope, scope_type, parent);
+				
+				for (i in position...new_position) {new_tokens.push(tokens[i]);}
+				
+				mhscopeinner.pack_scopes();
+				new_tokens.push(Scope(mhscopeinner));
+				new_position += inner_scope.length+2;
+			}
+			else {
+				new_position = toEndLineToken(tokens, position);
+				
+				for (i in position...new_position) {new_tokens.push(tokens[i]);}
+			}
+			
+			position = new_position;
+			
+			
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+	
+	public static inline function toToken(tokens : Array<Token>, position : Int, sym : Token) : Int {
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var new_pos : Int = position;
+		
+		while (cont) {
+			var current_token : Token = tokens[new_pos];
+			
+			if (current_token == sym) {cont = false;}
+			
+			new_pos += 1;
+			if (new_pos >= max_l) {
+				cont = false;
+			}
+		}
+		return new_pos - 1;
+	}
+	
+	public static inline function toEndLineToken(tokens : Array<Token>, position : Int) : Int {
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var new_pos : Int = position;
+		
+		while (cont) {
+			var current_token : Token = tokens[new_pos];
+			
+			if (current_token.match(EndLine(_))) {cont = false;}
+			
+			new_pos += 1;
+			if (new_pos >= max_l) {
+				cont = false;
+			}
+		}
+		return new_pos;
+	}
+	
+	public static inline function toScopeToken(tokens : Array<Token>, position : Int) : Int {
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var new_pos : Int = position;
+		
+		while (cont) {
+			var current_token : Token = tokens[new_pos];
+			
+			if (current_token.match(Scope(_))) {cont = false;}
+			
+			new_pos += 1;
+			if (new_pos >= max_l) {
+				cont = false;
+			}
+		}
+		return new_pos;
+	}
+	
+	public static inline function get_scope(tokens : Array<Token>, position : Int, opensym : Token, closesym : Token) : Array<Token> {
+		var scope_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var new_pos : Int = position;
+		
+		var scope_detected : Bool = false;
+		var brace_counter : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[new_pos];
+			
+			if (current_token == closesym) {
+				brace_counter -= 1;
+				if (brace_counter == 0) {cont = false; scope_detected = false;}
+			}
+			
+			if (scope_detected) {scope_tokens.push(current_token);}
+			
+			if (current_token == opensym) {
+				if (brace_counter == 0) {scope_detected = true;}
+				brace_counter += 1;
+			}
+			
+			new_pos += 1;
+			if (new_pos >= max_l) {
+				cont = false;
+			}
+		}
+		return scope_tokens;
+	}
+	
+	public static inline function get_expression(tokens : Array<Token>, position : Int) : Array<Token> {
+		var expr_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var new_pos : Int = position;
+		
+		while (cont) {
+			var current_token : Token = tokens[new_pos];
+			
+			if (current_token != CloseEXPR) {expr_tokens.push(current_token);}
+			else {cont = false;}
+			
+			
+			new_pos += 1;
+			if (new_pos >= max_l) {
+				cont = false;
+			}
+		}
+		return expr_tokens;
+	}
+	
+	public static inline function expressions_parse(tokens : Array<Token>) {
+		var expr_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			expr_parse_stop_list.contains(current_token);
+			if (current_token != CloseEXPR) {
+				expr_tokens.push(current_token);
+			}
+			else {cont = false;}
+			
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		return expr_tokens;
+	}
+	
+	
+	public static inline function functions_parse(tokens : Array<Token>, parent : MhScope = null) : Array<Token> {
+		var new_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (current_token == FuncKw) {
+				var current_func : MhFunc = function_parse(tokens, position, parent);
+				new_tokens.push(FuncT(current_func));
+				
+				position = toScopeToken(tokens, position) - 2;
+			}
+			else {new_tokens.push(current_token);}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+	
+	public static inline function function_parse(tokens : Array<Token>, position : Int, parent : MhScope = null) : MhFunc {
+		if (tokens[position] != FuncKw) {
+			trace('wtf bro (func)');
+			Sys.exit(1);
+		}
+		
+		var function_name : Token = tokens[position+1];
+		
+		if (!function_name.match(Word(_))) {
+			trace('Error: wrong func definition, unexpected');
+			trace(function_name);
+			Sys.exit(1);
+		}
+		
+		if (tokens[position+2] != LParen) {
+			trace('ERROR: any function definition must be with parentesis');
+			trace('in');
+			trace(tokens[position + 1]);
+			Sys.exit(1);
+		}
+		
+		var af_parn : Int = to_end_closure(tokens, position+2, LParen, RParen);
+		
+		if (tokens[af_parn] != Colon) {
+			trace('ERROR: any function should be typed, unexpected');
+			trace(tokens[af_parn+1]);
+			Sys.exit(1);
+		}
+		
+		var function_type : Token = tokens[af_parn+1]; 
+		
+		if (!function_type.match(Word(_))) {
+			trace('ERROR: any function should be typed, unexpected');
+			trace(function_type);
+			Sys.exit(1);
+		}
+		
+		
+		var func_args : Array<MhFuncArg> = [];
+		
+		if (tokens[position+3] != RParen) {
+			var func_args_raw : Array<TokenContainer> = slice_parentesis(tokens, position+2);
+			
+			for (i in func_args_raw) {
+				func_args.push(function_arg_parse(i.tokens));
+			}
+			
+		}
+		
+		var endfnc : MhFunc = new MhFunc(function_name, function_type, func_args, parent);
+		
+		return endfnc;
+	}
+	
+	public static inline function function_arg_parse(tokens : Array<Token>) : MhFuncArg {
+		var tklen : Int = tokens.length;
+		if (tklen == 3) {
+			if (tokens[1] != Colon) {
+				trace('ERROR: unexpected', tokens[1]);
+				trace('in');
+				trace(tokens[0], tokens[1], tokens[2]);
+				Sys.exit(1);
+			}
+			
+			var fnarg : MhFuncArg = new MhFuncArg(tokens[0], tokens[2]);
+			
+			return fnarg;
+		}
+		if (tklen == 5) {
+			if (tokens[1] != Colon) {
+				trace('ERROR: unexpected', tokens[1]);
+				trace('in');
+				trace(tokens[0], tokens[1], tokens[2]);
+				Sys.exit(1);
+			}
+			if (tokens[3] != Equal) {
+				trace('ERROR: unexpected', tokens[3]);
+				trace('in');
+				trace(tokens[0], tokens[1], tokens[2], tokens[3], tokens[4]);
+				Sys.exit(1);
+			}
+			
+			var fnarg : MhFuncArg = new MhFuncArg(tokens[0], tokens[2], tokens[4]);
+			
+			return fnarg;
+		}
+		
+		if ((tklen != 3) && (tklen != 5)) {
+			trace('ERROR: wrong pattern in function definition args');
+			trace ('in');
+			for (i in tokens) {trace(i);}
+			Sys.exit(1);
+		}
+		
+		return null;
+	}
+	
+	public static inline function slice_parentesis(tokens : Array<Token>, position : Int) : Array<TokenContainer> {
+		if (tokens[position] != LParen) {
+			trace('ERROR: parentesis slice');
+			Sys.exit(1);
+		}
+		
+		var inside_tokens : Array<Token> = [];
+		
+		var start_pos : Int = toToken(tokens, position, LParen);
+		var end_pos : Int = to_end_closure(tokens, start_pos, LParen, RParen)-1;
+		
+		for (i in (start_pos + 1)...end_pos) {
+			inside_tokens.push(tokens[i]);
+		}
+		// trace(inside_tokens);
+		
+		
+		inside_tokens.push(Comma);
+		var cont = true;
+		var new_pos = 0;
+		var max_l = inside_tokens.length;
+		
+		var tk_tokens : Array<TokenContainer> = [];
+		
+		while(cont) {
+			
+			var nxt : Int = toToken(inside_tokens, new_pos, Comma);
+			var semic : Array<Token> = [];
+			for (i in new_pos...nxt) {
+				semic.push(inside_tokens[i]);
+				new_pos += 1;
+			}
+			
+			var tk : TokenContainer = new TokenContainer(semic);
+			tk_tokens.push(tk);
+			
+			new_pos += 1;
+			if (new_pos >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return tk_tokens;
+	}
+	
+	
+	public static inline function ifs_parse(tokens : Array<Token>, parent : MhScope = null) : Array<Token> {
+		var new_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (current_token == IfKw) {
+				var current_func : MhIf = if_parse(tokens, position, parent);
+				new_tokens.push(IfT(current_func));
+				
+				position = toScopeToken(tokens, position) - 2;
+			}
+			else {new_tokens.push(current_token);}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+	
+	public static inline function if_parse(tokens : Array<Token>, position : Int, parent : MhScope = null) : MhIf {
+		if (tokens[position] != IfKw) {
+			trace('wtf bro (if)');
+			Sys.exit(1);
+		}
+		
+		if (tokens[position + 1] != LParen) {
+			trace('ERROR: if always must be with parentesis, unexpected');
+			trace(tokens[position + 1]);
+			Sys.exit(1);
+		}
+		
+		if (tokens[position + 2] == RParen) {
+			trace('ERROR: forgotten statement? Empty parentesis in if declaration');
+			Sys.exit(1);
+		}
+		
+		var statement_tokens : Array<Token> = [];
+		var start_pos : Int = toToken(tokens, position, LParen);
+		var end_pos : Int = to_end_closure(tokens, start_pos, LParen, RParen)-1;
+		
+		for (i in (start_pos + 1)...end_pos) {
+			statement_tokens.push(tokens[i]);
+		}
+		
+		var endif : MhIf = new MhIf(statement_tokens, parent);
+		
+		return endif;
+	}
+	
+	public static inline function whiles_parse(tokens : Array<Token>, parent : MhScope = null) : Array<Token> {
+		var new_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (current_token == WhileKw) {
+				var current_func : MhWhile = while_parse(tokens, position, parent);
+				new_tokens.push(WhileT(current_func));
+				
+				position = toScopeToken(tokens, position) - 2;
+			}
+			else {new_tokens.push(current_token);}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+	
+	public static inline function while_parse(tokens : Array<Token>, position : Int, parent : MhScope = null) : MhWhile {
+		if (tokens[position] != WhileKw) {
+			trace('wtf bro (while)');
+			Sys.exit(1);
+		}
+		
+		if (tokens[position + 1] != LParen) {
+			trace('ERROR: while always must be with parentesis, unexpected');
+			trace(tokens[position + 1]);
+			Sys.exit(1);
+		}
+		
+		if (tokens[position + 2] == RParen) {
+			trace('ERROR: forgotten statement? Empty parentesis in while declaration');
+			Sys.exit(1);
+		}
+		
+		var statement_tokens : Array<Token> = [];
+		var start_pos : Int = toToken(tokens, position, LParen);
+		var end_pos : Int = to_end_closure(tokens, start_pos, LParen, RParen)-1;
+		
+		for (i in (start_pos + 1)...end_pos) {
+			statement_tokens.push(tokens[i]);
+		}
+		
+		var endif : MhWhile = new MhWhile(statement_tokens, parent);
+		
+		return endif;
+	}
+	
+	public static inline function fors_parse(tokens : Array<Token>, parent : MhScope = null) : Array<Token> {
+		var new_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (current_token == ForKw) {
+				var current_func : MhFor = for_parse(tokens, position, parent);
+				new_tokens.push(ForT(current_func));
+				
+				position = toScopeToken(tokens, position) - 2;
+			}
+			else {new_tokens.push(current_token);}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+	
+	public static inline function for_parse(tokens : Array<Token>, position : Int, parent : MhScope = null) : MhFor {
+		if (tokens[position] != ForKw) {
+			trace('wtf bro (for)');
+			Sys.exit(1);
+		}
+		
+		var vari_token : Token = tokens[position + 1];
+		
+		if (!vari_token.match(Word(_))){
+			trace('ERROR: unexpected ', vari_token);
+			Sys.exit(1);
+		}
+		
+		if (tokens[position + 2] != InKw) {
+			trace('ERROR: unexpected ', tokens[position + 2]);
+			trace('expected "in"');
+			Sys.exit(1);
+		}
+		
+		if (tokens[position + 3] != LParen) {
+			trace('ERROR: unexpected ', tokens[position + 3]);
+			trace('expected "("');
+			Sys.exit(1);
+		}
+		
+		if (tokens[position + 4] == RParen) {
+			trace('ERROR: empty for statement');
+			Sys.exit(1);
+		}
+		
+		var tk : Array<TokenContainer> = slice_parentesis(tokens, position+3);
+		
+		var tkl : Int = tk.length;
+		
+		if (tkl > 3) {
+			trace('ERROR: too many for args');
+			Sys.exit(1);
+		}
+		
+		var nw_fort : MhFor = new MhFor(vari_token, tk, parent);
+		
+		return nw_fort;
+	}
+	
+	public static inline function to_end_closure(tokens : Array<Token>, position : Int, opensym : Token, closesym : Token) : Int {
+		if (tokens[position] != opensym) {
+			trace('wtf bro (cl)');
+			Sys.exit(1);
+		}
+		
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var new_pos : Int = position;
+		var pr_counter : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[new_pos];
+			
+			if (current_token == opensym) {
+				pr_counter += 1;
+			}
+			if (current_token == closesym) {
+				pr_counter -= 1;
+			}
+			
+			if (pr_counter == 0) {
+				cont = false;
+			}
+			
+			new_pos += 1;
+			if (new_pos >= max_l) {
+				cont = false;
+			}
+		}
+		
+		
+		return new_pos;
+	}
+}
+
+class TokenContainer {
+	public var tokens : Array<Token> = [];
+	
+	public function new(mtokens : Array<Token>) {
+		this.tokens = mtokens;
+	}
+}
+
+class MhExpression {
+	public var parent : MhScope;
+	public var tokens : Array<Token> = [];
+	
+	public function new(mtokens : Array<Token>, prnt : MhScope = null) {
+		this.tokens = mtokens;
+		this.parent = prnt;
+	}
+}
+
+class MhVar {
+	public var parent : MhScope;
+	
+	public var name : Token;
+	public var type : Token;
+	
+	public var tokens : Array<Token> = [];
+}
+
+class MhFunc {
+	public var parent : MhScope;
+	
+	public var name : Token;
+	public var type : Token;
+	
+	public var args : Array<MhFuncArg>;
+	
+	public function new(nm : Token, tp : Token, arg : Array<MhFuncArg>, prnt : MhScope = null) {
+		this.name = nm;
+		this.type = tp;
+		this.args = arg;
+		this.parent = prnt;
+	} 
+	
+}
+
+class MhFuncArg {
+	public var name : Token;
+	public var type : Token;
+	public var default_val : Token;
+	
+	public function new(nm : Token, tp : Token, def_val : Token = Nothing) {
+		this.name = nm;
+		this.type = tp;
+		this.default_val = def_val;
+	}
+}
+
+class MhStruct {}
+
+class MhClass {}
+
+class MhIf {
+	public var parent : MhScope;
+	public var statement : Array<Token>;
+	
+	public function new(stt : Array<Token>, prnt : MhScope = null) {
+		this.statement = stt;
+		this.parent = prnt;
+	}
+	
+}
+
+class MhFor {
+	public var parent : MhScope;
+	public var vari_token : Token;
+	public var statement : Array<TokenContainer>;
+	
+	public function new(vari : Token, stt : Array<TokenContainer>, prnt = null) {
+		this.vari_token = vari;
+		this.statement = stt;
+		this.parent = prnt;
+	}
+	
+}
+
+class MhWhile {
+	public var parent : MhScope;
+	public var statement : Array<Token>;
+	
+	public function new(stt : Array<Token>, prnt : MhScope = null) {
+		this.statement = stt;
+		this.parent = prnt;
+	}
+}
+
+
+class MhScope {
+	public var parent : MhScope;
+	public var scope_type : ScopeType;
+	
+	public var tokens : Array<Token> = [];
+	public var local_scope_var : Array<String> = [];
+	public var local_scope_const : Array<String> = [];
+	
+	public function new(mtokens : Array<Token>, stype : ScopeType, prnt : MhScope = null) {
+		this.tokens = mtokens;
+		this.scope_type = stype;
+		this.parent = prnt;
+	}
+	
+	public function pack_scopes() {
+		if (tokens.length > 0) {
+			// parse scopes
+			// parse if
+			var newtokens : Array<Token> = Main.global_tree_parse(tokens, IfKw, BlockScope, this);
+			newtokens = Main.global_tree_parse(newtokens, ElifKw, BlockScope, this);
+			newtokens = Main.global_tree_parse(newtokens, ElseKw, BlockScope, this);
+			
+			// parse loops
+			newtokens = Main.global_tree_parse(newtokens, ForKw, LoopScope, this);
+			newtokens = Main.global_tree_parse(newtokens, WhileKw, LoopScope, this);
+			
+			
+			// parse declarations
+			newtokens = Main.ifs_parse(newtokens, this);
+			newtokens = Main.whiles_parse(newtokens, this);
+			newtokens = Main.fors_parse(newtokens, this);
+			trace(' ');
+			trace(newtokens);
+			
+			// store
+			tokens = newtokens;
+		}
+	}
+	
+	public function get_expression(start_position : Int) : Array<Token> {
+		var expr_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = this.tokens.length;
+		var new_pos : Int = start_position;
+		
+		while (cont) {
+			var current_token : Token = this.tokens[new_pos];
+			
+			if (current_token != CloseEXPR) {expr_tokens.push(current_token);}
+			else {cont = false;}
+			
+			
+			new_pos += 1;
+			if (new_pos >= max_l) {
+				cont = false;
+			}
+		}
+		return expr_tokens;
+	}
+	
+	public function get_scope_return() : Int {return 0;}
+	
+	public function add_word_var(word : String) {
+		this.local_scope_var.push(word);
+	}
+	
+	public function tree_has_word_var(word : String) {
+		
+	}
+}
+
