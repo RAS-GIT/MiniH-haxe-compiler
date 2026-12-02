@@ -18,6 +18,8 @@ enum Token {
     Scope(obj : MhScope); // Scopes
     Expression(obj : MhExpression); // expressions
     
+    ImportT(obj : MhImport);
+    ReturnT(obj : MhReturn);
     FuncT(obj : MhFunc);
     StructT(obj : MhStruct);
     ClassT(obj : MhClass);
@@ -25,6 +27,7 @@ enum Token {
     ForT(obj : MhFor);
     WhileT(obj : MhWhile);
     VarT(obj : MhVar);
+    ConstT(obj : MhConst);
     
     
     Equal; // =
@@ -122,6 +125,9 @@ class Main {
         
         var tree : Array<Token> = global_tree_parse(tokens, FuncKw, FuncScope);
 		tree = functions_parse(tree);
+        tree = imports_parse(tree);
+        tree = vars_parse(tree);
+        tree = consts_parse(tree);
         
         for (i in tree) {
 			trace(i);
@@ -837,6 +843,300 @@ class Main {
 		return nw_fort;
 	}
 	
+	
+	public static inline function imports_parse(tokens : Array<Token>, parent : MhScope = null) : Array<Token> {
+		var new_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (current_token == ImportKw) {
+				var current_func : MhImport = import_parse(tokens, position, parent);
+				new_tokens.push(ImportT(current_func));
+				
+				position = toToken(tokens, position, CloseEXPR);
+			}
+			else {new_tokens.push(current_token);}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+	
+	public static inline function import_parse(tokens : Array<Token>, position : Int, parent : MhScope = null) : MhImport {
+		if (tokens[position] != ImportKw) {
+			trace('wtf bro (import)');
+			Sys.exit(1);
+		}
+		
+		var end_t : Int = toToken(tokens, position, CloseEXPR);
+		var path_tokens : Array<Token> = [];
+		
+		if (tokens[position + 1] == AsKw) {
+			trace('wrong import definition');
+			Sys.exit(1);
+		}
+		
+		if ( !( tokens[end_t-1].match(Word(_)) ) ) {
+			trace('wrong import definition');
+			Sys.exit(1);
+		}
+		
+		var path_et : Int;
+		var name_t : Token;
+		
+		if (tokens[end_t-2] == AsKw) {
+			path_et = end_t - 2;
+			name_t = tokens[end_t - 1];
+		}
+		else {
+			path_et = end_t;
+			name_t = Nothing;
+		}
+		
+		
+		for (i in (position+1)...path_et) {
+			var curr_token = tokens[i];
+			var is_valid : Bool = curr_token.match(Word(_)) || (curr_token == Dot);
+			if (!is_valid) {
+				trace('wrong import definition');
+				Sys.exit(1);
+			}
+			path_tokens.push(curr_token);
+		}
+		
+		var imp : MhImport = new MhImport(path_tokens, name_t, parent);
+		
+		return imp;
+	}
+	
+	
+	public static inline function vars_parse(tokens : Array<Token>, parent : MhScope = null) : Array<Token> {
+		var new_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (current_token == VarKw) {
+				var current_func : MhVar = var_parse(tokens, position, parent);
+				new_tokens.push(VarT(current_func));
+				
+				position = toToken(tokens, position, CloseEXPR);
+			}
+			else {new_tokens.push(current_token);}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+
+	public static inline function var_parse(tokens : Array<Token>, position : Int, parent : MhScope = null) : MhVar {
+		if (tokens[position] != VarKw) {
+			trace('wtf bro (var)');
+			Sys.exit(1);
+		}
+		
+		var vname : Token = tokens[position + 1];
+		
+		if ( !vname.match(Word(_)) ) {
+			trace('ERROR: unexpected', vname);
+			Sys.exit(1);
+		}
+		
+		if (tokens[position + 2] != Colon) {
+			trace('ERROR: unexpected', tokens[position + 2]);
+			trace('expected ":"');
+			Sys.exit(1);
+		}
+		
+		var vtype : Token = tokens[position + 3];
+		
+		if ( !vtype.match(Word(_)) ) {
+			trace('ERROR: unexpected', vtype);
+			Sys.exit(1);
+		}
+		
+		var st : Int = position + 4;
+		var adec : Token = tokens[st];
+		
+		var is_eq : Bool = (adec == Equal);
+		var is_valid : Bool = is_eq || (adec == CloseEXPR);
+		
+		var deft : Array<Token> = [];
+		
+		if (is_valid) {
+			if (is_eq) {
+				if (tokens[position + 5] == CloseEXPR) {
+					trace('ERROR: empty var definition');
+					Sys.exit(1);
+				}
+				
+				var et : Int = toToken(tokens, position, CloseEXPR);
+				for (i in (st+1)...et) {
+					deft.push(tokens[i]);
+				}
+			}
+		}
+		else {
+			trace('ERROR: unexpected', adec);
+			Sys.exit(1);
+		}
+		
+		var evar : MhVar = new MhVar(vname, vtype, deft, parent);
+		
+		return evar;
+	}
+	
+	public static inline function consts_parse(tokens : Array<Token>, parent : MhScope = null) : Array<Token> {
+		var new_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (current_token == ConstKw) {
+				var current_func : MhConst = const_parse(tokens, position, parent);
+				new_tokens.push(ConstT(current_func));
+				
+				position = toToken(tokens, position, CloseEXPR);
+			}
+			else {new_tokens.push(current_token);}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+
+	public static inline function const_parse(tokens : Array<Token>, position : Int, parent : MhScope = null) : MhConst {
+		if (tokens[position] != ConstKw) {
+			trace('wtf bro (const)');
+			Sys.exit(1);
+		}
+		
+		var vname : Token = tokens[position + 1];
+		
+		if ( !vname.match(Word(_)) ) {
+			trace('ERROR: unexpected', vname);
+			Sys.exit(1);
+		}
+		
+		if (tokens[position + 2] != Colon) {
+			trace('ERROR: unexpected', tokens[position + 2]);
+			trace('expected ":"');
+			Sys.exit(1);
+		}
+		
+		var vtype : Token = tokens[position + 3];
+		
+		if ( !vtype.match(Word(_)) ) {
+			trace('ERROR: unexpected', vtype);
+			Sys.exit(1);
+		}
+		
+		var st : Int = position + 4;
+		var adec : Token = tokens[st];
+		
+		var is_eq : Bool = (adec == Equal);
+		
+		var deft : Array<Token> = [];
+		
+		if (adec == CloseEXPR) {
+			trace('ERROR: const must be initialized');
+			Sys.exit(1);
+		}
+		
+		if (is_eq) {
+			if (tokens[position + 5] == CloseEXPR) {
+				trace('ERROR: empty const definition');
+				Sys.exit(1);
+			}
+			
+			var et : Int = toToken(tokens, position, CloseEXPR);
+			for (i in (st+1)...et) {
+				deft.push(tokens[i]);
+			}
+		}
+		else {
+			trace('ERROR: unexpected', adec);
+			Sys.exit(1);
+		}
+		
+		var evar : MhConst = new MhConst(vname, vtype, deft, parent);
+		
+		return evar;
+	}
+
+
+	public static inline function returns_parse(tokens : Array<Token>, parent : MhScope = null) : Array<Token> {
+		var new_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (current_token == ReturnKw) {
+				var current_func : MhReturn = return_parse(tokens, position, parent);
+				new_tokens.push(ReturnT(current_func));
+				
+				position = toToken(tokens, position, CloseEXPR);
+			}
+			else {new_tokens.push(current_token);}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+
+	public static inline function return_parse(tokens : Array<Token>, position : Int, parent : MhScope = null) : MhReturn {
+		if (tokens[position] != ReturnKw) {
+			trace('wtf bro (return)');
+			Sys.exit(1);
+		}
+		
+		if (tokens[position+1] == CloseEXPR) {
+			trace('ERROR: empty return');
+			Sys.exit(1);
+		}
+		
+		var ert : Int = toToken(tokens, position, CloseEXPR);
+		var rtt : Array<Token> = [];
+		
+		for (i in (position+1)...ert) {
+			rtt.push(tokens[i]);
+		}
+		
+		var rtk : MhReturn = new MhReturn(rtt, parent);
+		
+		return rtk;
+		
+	}
+
 	public static inline function to_end_closure(tokens : Array<Token>, position : Int, opensym : Token, closesym : Token) : Int {
 		if (tokens[position] != opensym) {
 			trace('wtf bro (cl)');
@@ -881,6 +1181,32 @@ class TokenContainer {
 	}
 }
 
+class MhImport {
+	public var parent : MhScope;
+	public var path : Array<Token> = [];
+	public var name : Token;
+	
+	public function new(pt : Array<Token>, nm : Token = Nothing, prnt : MhScope = null) {
+		this.path = pt;
+		this.name = nm;
+		this.parent = prnt;
+		//trace('import:');
+		//trace(pt);
+	}
+}
+
+class MhReturn {
+	public var parent : MhScope;
+	public var tokens : Array<Token> = [];
+	
+	public function new(ttk : Array<Token>, prnt : MhScope = null) {
+		this.tokens = ttk;
+		this.parent = prnt;
+		//trace('return:');
+		//trace(ttk);
+	}
+}
+
 class MhExpression {
 	public var parent : MhScope;
 	public var tokens : Array<Token> = [];
@@ -897,7 +1223,34 @@ class MhVar {
 	public var name : Token;
 	public var type : Token;
 	
-	public var tokens : Array<Token> = [];
+	public var default_tokens : Array<Token> = [];
+	
+	public function new(nm : Token, tp : Token, def : Array<Token>, prnt : MhScope = null) {
+		this.name = nm;
+		this.type = tp;
+		this.default_tokens = def;
+		this.parent = prnt;
+		//trace('var:');
+		//trace(def);
+	}
+}
+
+class MhConst {
+	public var parent : MhScope;
+	
+	public var name : Token;
+	public var type : Token;
+	
+	public var default_tokens : Array<Token> = [];
+	
+	public function new(nm : Token, tp : Token, def : Array<Token>, prnt : MhScope = null) {
+		this.name = nm;
+		this.type = tp;
+		this.default_tokens = def;
+		this.parent = prnt;
+		//trace('const:');
+		//trace(def);
+	}
 }
 
 class MhFunc {
@@ -913,6 +1266,8 @@ class MhFunc {
 		this.type = tp;
 		this.args = arg;
 		this.parent = prnt;
+		//trace('func:');
+		//trace(arg);
 	} 
 	
 }
@@ -940,6 +1295,8 @@ class MhIf {
 	public function new(stt : Array<Token>, prnt : MhScope = null) {
 		this.statement = stt;
 		this.parent = prnt;
+		//trace('if:');
+		//trace(stt);
 	}
 	
 }
@@ -953,6 +1310,8 @@ class MhFor {
 		this.vari_token = vari;
 		this.statement = stt;
 		this.parent = prnt;
+		//trace('for:');
+		//trace(stt);
 	}
 	
 }
@@ -964,6 +1323,8 @@ class MhWhile {
 	public function new(stt : Array<Token>, prnt : MhScope = null) {
 		this.statement = stt;
 		this.parent = prnt;
+		//trace('while:');
+		//trace(stt);
 	}
 }
 
@@ -999,8 +1360,12 @@ class MhScope {
 			newtokens = Main.ifs_parse(newtokens, this);
 			newtokens = Main.whiles_parse(newtokens, this);
 			newtokens = Main.fors_parse(newtokens, this);
-			trace(' ');
-			trace(newtokens);
+			newtokens = Main.vars_parse(newtokens, this);
+			newtokens = Main.consts_parse(newtokens, this);
+			newtokens = Main.returns_parse(newtokens, this);
+			
+			//trace(' ');
+			//trace(newtokens);
 			
 			// store
 			tokens = newtokens;
