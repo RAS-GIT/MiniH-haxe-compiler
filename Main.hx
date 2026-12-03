@@ -84,7 +84,7 @@ enum Token {
 
 class Main {
 	public static var skip_codes : Array<Int> = [9, 10, 13, 32];
-	public static var service_codes : Array<Int> = [58, 59, 60, 61, 62, 45, 43, 42, 47, 40, 41, 91, 93, 123, 125, 44, 46];
+	public static var service_codes : Array<Int> = [58, 59, 60, 61, 62, 45, 43, 42, 47, 40, 41, 91, 93, 123, 125, 44, 46, 33, 38, 124];
 	public static var closing : Array<Int> = [34, 39];
 	public static var commentary_code : Int = 35;
 	
@@ -124,7 +124,9 @@ class Main {
         	Sys.exit(1);
         }
         
+        //trace(tokens);
         var tree : Array<Token> = global_tree_parse(tokens, FuncKw, FuncScope);
+        
 		tree = functions_parse(tree);
         tree = imports_parse(tree);
         tree = vars_parse(tree);
@@ -1275,10 +1277,13 @@ class Main {
 		var prev_sym : Token = tokens[position - 1];
 		
 		var is_equal : Bool = (prev_sym == Equal);
+		var is_future_equal : Bool = (tokens[position + 1] == Equal);
 		var is_less : Bool = (prev_sym == Less);
 		var is_more : Bool = (prev_sym == More);
+		var is_not : Bool = (prev_sym == Not);
 		
-		return !(is_equal || is_less || is_more);
+		
+		return !(is_equal || is_less || is_more || is_not || is_future_equal);
 	}
 	
 	public static inline function is_assignment_has_mod(tokens : Array<Token>, position : Int) {
@@ -1396,6 +1401,8 @@ class MhExpression {
 	public function new(mtokens : Array<Token>, prnt : MhScope = null) {
 		this.tokens = mtokens;
 		this.parent = prnt;
+		trace('expr:');
+		trace(tokens);
 	}
 }
 
@@ -1410,6 +1417,13 @@ class MhAssignment {
 		this.right = rg;
 		this.eq_mod = em;
 		this.parent = prnt;
+		trace('assig:');
+		trace('left:');
+		trace(left);
+		trace('right:');
+		trace(right);
+		trace('mod:');
+		trace(eq_mod);
 	}
 	
 }
@@ -1562,8 +1576,8 @@ class MhScope {
 			newtokens = Main.returns_parse(newtokens, this);
 			newtokens = Main.expressions_parse(newtokens, this);
 			
-			trace(' ');
-			trace(newtokens);
+			//trace(' ');
+			//trace(newtokens);
 			
 			// store
 			tokens = newtokens;
