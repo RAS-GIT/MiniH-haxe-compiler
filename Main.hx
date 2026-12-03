@@ -16,7 +16,6 @@ enum Token {
     Str(text:String);      // str: "Arthur", 'he llo'
     Comment(text:String); // comments
     Scope(obj : MhScope); // Scopes
-    Expression(obj : MhExpression); // expressions
     
     ImportT(obj : MhImport);
     ReturnT(obj : MhReturn);
@@ -28,6 +27,8 @@ enum Token {
     WhileT(obj : MhWhile);
     VarT(obj : MhVar);
     ConstT(obj : MhConst);
+    ExpressionT(obj : MhExpression); // expressions
+    AssignmentT(obj : MhAssignment);
     
     
     Equal; // =
@@ -467,30 +468,6 @@ class Main {
 		return expr_tokens;
 	}
 	
-	public static inline function expressions_parse(tokens : Array<Token>) {
-		var expr_tokens : Array<Token> = [];
-		var cont : Bool = true;
-		var max_l : Int = tokens.length;
-		var position : Int = 0;
-		
-		while (cont) {
-			var current_token : Token = tokens[position];
-			
-			expr_parse_stop_list.contains(current_token);
-			if (current_token != CloseEXPR) {
-				expr_tokens.push(current_token);
-			}
-			else {cont = false;}
-			
-			
-			position += 1;
-			if (position >= max_l) {
-				cont = false;
-			}
-		}
-		return expr_tokens;
-	}
-	
 	
 	public static inline function functions_parse(tokens : Array<Token>, parent : MhScope = null) : Array<Token> {
 		var new_tokens : Array<Token> = [];
@@ -671,8 +648,8 @@ class Main {
 			var current_token : Token = tokens[position];
 			
 			if (current_token == IfKw) {
-				var current_func : MhIf = if_parse(tokens, position, parent);
-				new_tokens.push(IfT(current_func));
+				var current_if : MhIf = if_parse(tokens, position, parent);
+				new_tokens.push(IfT(current_if));
 				
 				position = toScopeToken(tokens, position) - 2;
 			}
@@ -727,8 +704,8 @@ class Main {
 			var current_token : Token = tokens[position];
 			
 			if (current_token == WhileKw) {
-				var current_func : MhWhile = while_parse(tokens, position, parent);
-				new_tokens.push(WhileT(current_func));
+				var current_while : MhWhile = while_parse(tokens, position, parent);
+				new_tokens.push(WhileT(current_while));
 				
 				position = toScopeToken(tokens, position) - 2;
 			}
@@ -783,8 +760,8 @@ class Main {
 			var current_token : Token = tokens[position];
 			
 			if (current_token == ForKw) {
-				var current_func : MhFor = for_parse(tokens, position, parent);
-				new_tokens.push(ForT(current_func));
+				var current_for : MhFor = for_parse(tokens, position, parent);
+				new_tokens.push(ForT(current_for));
 				
 				position = toScopeToken(tokens, position) - 2;
 			}
@@ -854,8 +831,8 @@ class Main {
 			var current_token : Token = tokens[position];
 			
 			if (current_token == ImportKw) {
-				var current_func : MhImport = import_parse(tokens, position, parent);
-				new_tokens.push(ImportT(current_func));
+				var current_import : MhImport = import_parse(tokens, position, parent);
+				new_tokens.push(ImportT(current_import));
 				
 				position = toToken(tokens, position, CloseEXPR);
 			}
@@ -928,8 +905,8 @@ class Main {
 			var current_token : Token = tokens[position];
 			
 			if (current_token == VarKw) {
-				var current_func : MhVar = var_parse(tokens, position, parent);
-				new_tokens.push(VarT(current_func));
+				var current_var : MhVar = var_parse(tokens, position, parent);
+				new_tokens.push(VarT(current_var));
 				
 				position = toToken(tokens, position, CloseEXPR);
 			}
@@ -1011,8 +988,8 @@ class Main {
 			var current_token : Token = tokens[position];
 			
 			if (current_token == ConstKw) {
-				var current_func : MhConst = const_parse(tokens, position, parent);
-				new_tokens.push(ConstT(current_func));
+				var current_const : MhConst = const_parse(tokens, position, parent);
+				new_tokens.push(ConstT(current_const));
 				
 				position = toToken(tokens, position, CloseEXPR);
 			}
@@ -1097,8 +1074,8 @@ class Main {
 			var current_token : Token = tokens[position];
 			
 			if (current_token == ReturnKw) {
-				var current_func : MhReturn = return_parse(tokens, position, parent);
-				new_tokens.push(ReturnT(current_func));
+				var current_return : MhReturn = return_parse(tokens, position, parent);
+				new_tokens.push(ReturnT(current_return));
 				
 				position = toToken(tokens, position, CloseEXPR);
 			}
@@ -1137,6 +1114,211 @@ class Main {
 		
 	}
 
+
+	
+	public static inline function expressions_parse(tokens : Array<Token>, parent : MhScope = null) : Array<Token> {
+		var new_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if ( !(is_ast_token(current_token) || current_token.match(EndLine(_))) ) {
+				if ( is_assignment(tokens, position) ) {
+					var current_assi : MhAssignment = assignment_parse(tokens, position, parent);
+					new_tokens.push(AssignmentT(current_assi));
+				}
+				else {
+					var current_expr : MhExpression = expression_parse(tokens, position, parent);
+					new_tokens.push(ExpressionT(current_expr));
+				}
+				
+				position = toToken(tokens, position, CloseEXPR);
+			}
+			else {new_tokens.push(current_token);}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+	
+	public static inline function expression_parse(tokens : Array<Token>, position : Int, parent : MhScope = null) : MhExpression {
+		var end_expr_pos : Int = toToken(tokens, position, CloseEXPR);
+		var end_tokens : Array<Token> = [];
+		
+		for (i in position...end_expr_pos) {
+			end_tokens.push(tokens[i]);
+		}
+		
+		var expr : MhExpression = new MhExpression(end_tokens, parent);
+		
+		return expr;
+	}
+	
+	public static inline function assignment_parse(tokens : Array<Token>, position : Int, parent : MhScope = null) : MhAssignment {
+		var assi_pos : Int = to_assignment(tokens, position);
+		var assi_end_pos : Int = assi_pos + 1;
+		var assi_mod : Token = Nothing;
+		
+		if (is_assignment_has_mod(tokens, assi_pos)) {
+			assi_pos -= 1;
+			assi_mod = tokens[assi_pos];
+		}
+		
+		var end_expr_pos : Int = toToken(tokens, position, CloseEXPR);
+		
+		var left_tokens : Array<Token> = [];
+		
+		for (i in position...assi_pos) {
+			left_tokens.push(tokens[i]);
+		}
+		
+		
+		var right_tokens : Array<Token> = [];
+		
+		for (i in assi_end_pos...end_expr_pos) {
+			right_tokens.push(tokens[i]);
+		}
+		
+		var eassi : MhAssignment = new MhAssignment(left_tokens, right_tokens, assi_mod, parent);
+		
+		return eassi;
+	}
+	
+	public static inline function is_assignment(tokens : Array<Token>, position : Int) : Bool {
+		if (is_ast_token(tokens[position])) {
+			trace('wtf bro (is assignment)');
+			Sys.exit(1);
+		}
+		
+		var assig_count : Int = 0;
+		
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (is_ast_token(current_token)) {
+				trace('ERROR: missing ";"');
+				Sys.exit(1);
+			}
+			
+			if (current_token == Equal) {
+				if ( is_assignment_symbol(tokens, position) ) {
+					assig_count += 1;
+				}
+			}
+			
+			if (current_token == CloseEXPR) {
+				cont = false;
+			}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		if (assig_count > 1) {
+			trace('ERROR: multiple assignment');
+			Sys.exit(1);
+		}
+		
+		return (assig_count == 1);
+	}
+	
+	public static inline function to_assignment(tokens : Array<Token>, position : Int) : Int {
+		if (is_ast_token(tokens[position])) {
+			trace('wtf bro (to assignment)');
+			Sys.exit(1);
+		}
+		
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var assig_pos : Int = 0;
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (current_token == Equal) {
+				if ( is_assignment_symbol(tokens, position) ) {
+					assig_pos = position;
+				}
+			}
+			
+			if (current_token == CloseEXPR) {
+				cont = false;
+			}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return assig_pos;
+	}
+
+	public static inline function is_assignment_symbol(tokens : Array<Token>, position : Int) {
+		if (tokens[position] != Equal) {
+			trace('wtf bro (is assignment symbol)');
+			Sys.exit(1);
+		}
+		
+		var prev_sym : Token = tokens[position - 1];
+		
+		var is_equal : Bool = (prev_sym == Equal);
+		var is_less : Bool = (prev_sym == Less);
+		var is_more : Bool = (prev_sym == More);
+		
+		return !(is_equal || is_less || is_more);
+	}
+	
+	public static inline function is_assignment_has_mod(tokens : Array<Token>, position : Int) {
+		if (tokens[position] != Equal) {
+			trace('wtf bro (is assignment symbol mod)');
+			Sys.exit(1);
+		}
+		
+		var prev_sym : Token = tokens[position - 1];
+		
+		var is_plus : Bool = (prev_sym == Plus);
+		var is_minus : Bool = (prev_sym == Minus);
+		var is_mul : Bool = (prev_sym == Mul);
+		var is_div : Bool = (prev_sym == Div);
+		
+		return is_plus || is_minus || is_mul || is_div;
+	}
+	
+	public static inline function is_ast_token(token : Token) : Bool {
+    	var is_comm : Bool = token.match(Comment(_));
+    	var is_scop : Bool = token.match(Scope(_));
+    	var is_impo : Bool = token.match(ImportT(_));
+    	var is_retu : Bool = token.match(ReturnT(_));
+    	var is_func : Bool = token.match(FuncT(_));
+    	var is_stru : Bool = token.match(StructT(_));
+    	var is_clas : Bool = token.match(ClassT(_));
+    	var is_ifto : Bool = token.match(IfT(_));
+    	var is_fort : Bool = token.match(ForT(_));
+    	var is_whil : Bool = token.match(WhileT(_));
+    	var is_vart : Bool = token.match(VarT(_));
+    	var is_cons : Bool = token.match(ConstT(_));
+    	var is_expr : Bool = token.match(ExpressionT(_));
+    	var is_assi : Bool = token.match(AssignmentT(_));
+    	var is_else : Bool = (token == ElseKw);
+    	var is_elif : Bool = (token == ElifKw);
+    	var is_eoft : Bool = (token == EoF);
+    	
+    	return is_comm || is_scop || is_impo || is_retu || is_func || is_stru || is_clas || is_ifto || is_fort || is_whil || is_vart || is_cons || is_expr || is_assi || is_eoft || is_else || is_elif;
+	}
+	
 	public static inline function to_end_closure(tokens : Array<Token>, position : Int, opensym : Token, closesym : Token) : Int {
 		if (tokens[position] != opensym) {
 			trace('wtf bro (cl)');
@@ -1215,6 +1397,21 @@ class MhExpression {
 		this.tokens = mtokens;
 		this.parent = prnt;
 	}
+}
+
+class MhAssignment {
+	public var parent : MhScope;
+	public var left : Array<Token> = [];
+	public var right : Array<Token> = [];
+	public var eq_mod : Token;
+	
+	public function new(lf : Array<Token>, rg : Array<Token>, em : Token = Nothing, prnt : MhScope = null) {
+		this.left = lf;
+		this.right = rg;
+		this.eq_mod = em;
+		this.parent = prnt;
+	}
+	
 }
 
 class MhVar {
@@ -1363,9 +1560,10 @@ class MhScope {
 			newtokens = Main.vars_parse(newtokens, this);
 			newtokens = Main.consts_parse(newtokens, this);
 			newtokens = Main.returns_parse(newtokens, this);
+			newtokens = Main.expressions_parse(newtokens, this);
 			
-			//trace(' ');
-			//trace(newtokens);
+			trace(' ');
+			trace(newtokens);
 			
 			// store
 			tokens = newtokens;
