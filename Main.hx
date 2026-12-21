@@ -3,6 +3,7 @@ import sys.FileSystem;
 
 using StringTools;
 
+
 enum ScopeType {
 	GlobalScope; // global
 	FuncScope; // functions
@@ -17,6 +18,8 @@ enum Token {
     Comment(text:String); // comments
     Scope(obj : MhScope); // Scopes
     
+    IntT(obj : MhInt);
+    FloatT(obj : MhFloat);
     ImportT(obj : MhImport);
     ReturnT(obj : MhReturn);
     FuncT(obj : MhFunc);
@@ -82,6 +85,37 @@ enum Token {
     Nothing; // idk
 }
 
+
+var default_include_text : String = "#include <stdint.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+";
+
+var default_typedef_text : String = "
+typedef int8_t   mh_i8;
+typedef int16_t  mh_i16;
+typedef int32_t  mh_i32;
+typedef int64_t  mh_i64;
+
+typedef uint8_t  mh_u8;
+typedef uint16_t mh_u16;
+typedef uint32_t mh_u32;
+typedef uint64_t mh_u64;
+
+typedef float    mh_f32;
+typedef double   mh_f64;
+
+typedef bool     mh_bool;
+typedef size_t   mh_usize;
+typedef void     mh_void;
+";
+
+var func_prefix : String = "mh_func_";
+var var_prefix : String = "mh_var_";
+var const_prefix : String = "mh_const_";
+var type_prefix : String = "mh_";
+
 class Main {
 	public static var skip_codes : Array<Int> = [9, 10, 13, 32];
 	public static var service_codes : Array<Int> = [58, 59, 60, 61, 62, 45, 43, 42, 47, 40, 41, 91, 93, 123, 125, 44, 46, 33, 38, 124];
@@ -104,9 +138,6 @@ class Main {
         var text_source : String = rawText.replace("\r\n", "\n");
         
         var tokens : Array<Token> = lexer(text_source);
-        for (i in tokens) {
-        	//trace(i);
-        }
         
         var brace_checker_c : Int = global_brace_counter(tokens, LCBrace, RCBrace);
         var brace_checker_q : Int = global_brace_counter(tokens, LQBrace, RQBrace);
@@ -125,6 +156,13 @@ class Main {
         }
         
         //trace(tokens);
+        // mtokens : Array<Token>, stype : ScopeType, prnt : MhScope = null
+        tokens = parse_nums(tokens);
+        //for (i in tokens) {
+        //	trace(i);
+        //}
+        
+        var global_scope : MhScope = new MhScope([], GlobalScope);
         var tree : Array<Token> = global_tree_parse(tokens, FuncKw, FuncScope);
         
 		tree = functions_parse(tree);
@@ -132,9 +170,29 @@ class Main {
         tree = vars_parse(tree);
         tree = consts_parse(tree);
         
-        for (i in tree) {
-			trace(i);
-		}
+        global_scope.tokens = tree;
+        global_scope.find_funcs();
+        global_scope.find_vars();
+        global_scope.find_consts();
+        
+        global_scope.trace_scope_visibilitys();
+        trace(global_scope.tokens);
+        
+        var program_source : StringBuf = new StringBuf();
+        
+        program_source.add(default_include_text);
+        program_source.add(default_typedef_text);
+        program_source.add('\n');
+        
+        var funcs_predef : String = global_scope.generate_forward_func_definition();
+        
+        program_source.add("// Forward Declarations \n");
+        program_source.add(funcs_predef);
+        
+        var string_sources : String = program_source.toString();
+        
+        File.saveContent("main_test.c", string_sources);
+        
   	}
         
 	static function lexer(text : String) : Array<Token> {
@@ -1358,6 +1416,109 @@ class Main {
 		
 		return new_pos;
 	}
+	
+	public static inline function is_int(str : String) : Bool {
+		var is_only_int : Bool = false;
+		var int_count : Int = 0;
+		var not_int_count : Int = 0;
+		
+		for (i in 0...str.length) {
+			var current_code : Int = str.charCodeAt(i);
+			
+			if ((current_code >= 48) && (current_code <= 57)) {
+				int_count += 1;
+			}
+			else {
+				not_int_count += 1;
+			}
+		}
+		
+		if (int_count > 0) {
+			if (not_int_count == 0) {
+				is_only_int = true;
+			}
+		}
+		
+		return is_only_int;
+	}
+	
+	public static inline function parse_nums(tokens : Array<Token>) : Array<Token> {
+		var new_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		if (max_l == 0) {cont = false;}
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (current_token.match(Word(_))) {
+				var result : String = switch (current_token) {
+    				case Word(nm): nm;
+    				default: null;
+				};
+				
+				var is_first_int : Bool = is_int(result);
+				var is_second_dot : Bool = false;
+				var is_third_int : Bool = false;
+				var result_2 : String = "";
+				
+				
+				var dot_pos : Int = position + 1;
+				if (dot_pos < max_l) {
+					if (tokens[dot_pos] == Dot) {
+						is_second_dot = true;
+					}
+				}
+				
+				var third_pos : Int = position + 2;
+				
+				if (third_pos < max_l) {
+					var third_token : Token = tokens[third_pos];
+					
+					if (third_token.match(Word(_))) {
+						result_2 = switch (third_token) {
+    						case Word(nm): nm;
+    						default: null;
+						};
+						
+						is_third_int = is_int(result_2);
+					}
+				}
+				
+				switch [is_first_int, is_second_dot, is_third_int] {
+					case [true, false, false]:
+						var new_int : MhInt = new MhInt(result);
+						new_tokens.push(IntT(new_int));
+					case [true, true, false]:
+						trace('ERROR: unclosed float');
+						Sys.exit(1);
+					case [true, true, true]:
+						var new_float : MhFloat = new MhFloat(result + "." + result_2);
+						new_tokens.push(FloatT(new_float));
+						position += 2;
+					case [true, false, true]:
+						var new_int : MhInt = new MhInt(result);
+						new_tokens.push(IntT(new_int));
+					default:
+						new_tokens.push(current_token);
+				}
+			}
+			else {
+				new_tokens.push(current_token);
+			}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+	
+	
 }
 
 class TokenContainer {
@@ -1365,6 +1526,22 @@ class TokenContainer {
 	
 	public function new(mtokens : Array<Token>) {
 		this.tokens = mtokens;
+	}
+}
+
+class MhInt {
+	public var value : String;
+	
+	public function new(val : String) {
+		this.value = val;
+	}
+}
+
+class MhFloat {
+	public var value : String;
+	
+	public function new(val : String) {
+		this.value = val;
 	}
 }
 
@@ -1401,8 +1578,8 @@ class MhExpression {
 	public function new(mtokens : Array<Token>, prnt : MhScope = null) {
 		this.tokens = mtokens;
 		this.parent = prnt;
-		trace('expr:');
-		trace(tokens);
+		//trace('expr:');
+		//trace(tokens);
 	}
 }
 
@@ -1417,13 +1594,13 @@ class MhAssignment {
 		this.right = rg;
 		this.eq_mod = em;
 		this.parent = prnt;
-		trace('assig:');
-		trace('left:');
-		trace(left);
-		trace('right:');
-		trace(right);
-		trace('mod:');
-		trace(eq_mod);
+		//trace('assig:');
+		//trace('left:');
+		//trace(left);
+		//trace('right:');
+		//trace(right);
+		//trace('mod:');
+		//trace(eq_mod);
 	}
 	
 }
@@ -1441,6 +1618,7 @@ class MhVar {
 		this.type = tp;
 		this.default_tokens = def;
 		this.parent = prnt;
+		//this.default_tokens = Main.parse_nums(this.default_tokens);
 		//trace('var:');
 		//trace(def);
 	}
@@ -1459,8 +1637,44 @@ class MhConst {
 		this.type = tp;
 		this.default_tokens = def;
 		this.parent = prnt;
+		//this.default_tokens = Main.parse_nums(this.default_tokens);
 		//trace('const:');
 		//trace(def);
+	}
+	
+	public function generate_string() : String {
+		var type_str : String = "";
+		var name_str : String = "";
+		
+		var namet : Token = this.name;
+		var typet : Token = this.type;
+		
+		if (namet.match(Word(_))) {
+			var result : String = switch (namet) {
+    			case Word(nm): nm;
+    			default: null;
+			};
+			
+			name_str = const_prefix + result;
+		}
+		else {
+			trace('wtf bro (const def, name)');
+		}
+		
+		if (typet.match(Word(_))) {
+			var result : String = switch (typet) {
+    			case Word(nm): nm;
+    			default: null;
+			};
+			
+			type_str = type_prefix + result;
+		}
+		else {
+			trace('wtf bro (const def, type)');
+		}
+		
+		
+		return '';
 	}
 }
 
@@ -1472,6 +1686,9 @@ class MhFunc {
 	
 	public var args : Array<MhFuncArg>;
 	
+	public var string_cache : String = "";
+	public var is_cache_inited : Bool = false;
+	
 	public function new(nm : Token, tp : Token, arg : Array<MhFuncArg>, prnt : MhScope = null) {
 		this.name = nm;
 		this.type = tp;
@@ -1480,6 +1697,70 @@ class MhFunc {
 		//trace('func:');
 		//trace(arg);
 	} 
+	
+	public function generate_func_string() : String {
+		if (is_cache_inited) {
+			return this.string_cache;
+		}
+		else {
+			return generate_string_raw();
+		}
+	}
+	
+	public function generate_string_raw() : String {
+		var func_str : String = "";
+		
+		var type_str : String = "";
+		var name_str : String = "";
+		
+		var namet : Token = this.name;
+		var typet : Token = this.type;
+		
+		if (namet.match(Word(_))) {
+			var result : String = switch (namet) {
+    			case Word(nm): nm;
+    			default: null;
+			};
+			
+			name_str = func_prefix + result;
+		}
+		else {
+			trace('wtf bro (func def, name)');
+		}
+		
+		if (typet.match(Word(_))) {
+			var result : String = switch (typet) {
+    			case Word(nm): nm;
+    			default: null;
+			};
+			
+			type_str = type_prefix + result;
+		}
+		else {
+			trace('wtf bro (func def, type)');
+		}
+		
+		var func_args_str : String = "";
+		var arg_l = args.length;
+		
+		if (arg_l == 0) {
+			func_args_str = "void";
+		}
+		else {
+			for (i in 0...arg_l) {
+				func_args_str += args[i].generate_string();
+				if (i < (arg_l - 1)) {
+					func_args_str += ", ";
+				}
+			}
+		}
+		
+		func_str = type_str + " " + name_str + "(" + func_args_str + ")";
+		
+		this.string_cache = func_str;
+		this.is_cache_inited = true;
+		return func_str;
+	}
 	
 }
 
@@ -1492,6 +1773,42 @@ class MhFuncArg {
 		this.name = nm;
 		this.type = tp;
 		this.default_val = def_val;
+	}
+	
+	public function generate_string() : String {
+		var name_str : String = "";
+		var type_str : String = "";
+		
+		var namet : Token = this.name;
+		var typet : Token = this.type;
+		
+		if (namet.match(Word(_))) {
+			var result : String = switch (namet) {
+    			case Word(nm): nm;
+    			default: null;
+			};
+			
+			name_str = var_prefix + result;
+		}
+		else {
+			trace('wtf bro (func arg, name)');
+		}
+		
+		if (typet.match(Word(_))) {
+			var result : String = switch (typet) {
+    			case Word(nm): nm;
+    			default: null;
+			};
+			
+			type_str = type_prefix + result;
+		}
+		else {
+			trace('wtf bro (func arg, type)');
+		}
+		
+		var end_str : String = type_str + " " + name_str;
+		
+		return end_str;
 	}
 }
 
@@ -1545,8 +1862,10 @@ class MhScope {
 	public var scope_type : ScopeType;
 	
 	public var tokens : Array<Token> = [];
-	public var local_scope_var : Array<String> = [];
-	public var local_scope_const : Array<String> = [];
+	
+	public var local_scope_funcs : Array<MhFunc> = [];
+	public var local_scope_vars : Array<MhVar> = [];
+	public var local_scope_const : Array<MhConst> = [];
 	
 	public function new(mtokens : Array<Token>, stype : ScopeType, prnt : MhScope = null) {
 		this.tokens = mtokens;
@@ -1584,32 +1903,97 @@ class MhScope {
 		}
 	}
 	
-	public function get_expression(start_position : Int) : Array<Token> {
-		var expr_tokens : Array<Token> = [];
-		var cont : Bool = true;
-		var max_l : Int = this.tokens.length;
-		var new_pos : Int = start_position;
-		
-		while (cont) {
-			var current_token : Token = this.tokens[new_pos];
-			
-			if (current_token != CloseEXPR) {expr_tokens.push(current_token);}
-			else {cont = false;}
-			
-			
-			new_pos += 1;
-			if (new_pos >= max_l) {
-				cont = false;
+	public function find_funcs() {
+		for (i in tokens) {
+			if (i.match(FuncT(_))) {
+				
+				var result : MhFunc = switch (i) {
+    				case FuncT(lf): lf;
+    				default: null;
+				};
+				
+				add_func_to_visibility(result);
 			}
 		}
-		return expr_tokens;
+	}
+	
+	public function find_vars() {
+		for (i in tokens) {
+			if (i.match(VarT(_))) {
+				
+				var result : MhVar = switch (i) {
+    				case VarT(lv): lv;
+    				default: null;
+				};
+				
+				add_var_to_visibility(result);
+			}
+		}
+	}
+	
+	public function find_consts() {
+		for (i in tokens) {
+			if (i.match(ConstT(_))) {
+				
+				var result : MhConst = switch (i) {
+    				case ConstT(lc): lc;
+    				default: null;
+				};
+				
+				add_const_to_visibility(result);
+			}
+		}
+	}
+	
+	public function add_func_to_visibility(fa : MhFunc) {
+		local_scope_funcs.push(fa);
+	}
+	
+	public function add_var_to_visibility(va : MhVar) {
+		local_scope_vars.push(va);
+	}
+	
+	public function add_const_to_visibility(ca : MhConst) {
+		local_scope_const.push(ca);
+	}
+	
+	public function trace_scope_visibilitys() {
+		trace('FUNCS : ');
+		for (i in local_scope_funcs) {
+			trace(i.name, i.type, i.args);
+		}
+		
+		trace('');
+		trace('VARS : ');
+		
+		for (i in local_scope_vars) {
+			trace(i.name, i.type, i.default_tokens);
+		}
+		
+		trace('');
+		trace('CONSTS : ');
+		
+		for (i in local_scope_const) {
+			trace(i.name, i.type, i.default_tokens);
+		}
+	}
+	
+	public function generate_forward_func_definition() : String {
+		var end_text : StringBuf = new StringBuf();
+		
+		for (i in local_scope_funcs) {
+			var func_str : String = i.generate_func_string() + ";\n";
+			end_text.add(func_str);
+		}
+		
+		return end_text.toString();
+	}
+	
+	public function generate_consts_string() : String {
+		return '';
 	}
 	
 	public function get_scope_return() : Int {return 0;}
-	
-	public function add_word_var(word : String) {
-		this.local_scope_var.push(word);
-	}
 	
 	public function tree_has_word_var(word : String) {
 		
