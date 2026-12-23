@@ -19,7 +19,9 @@ enum Token {
     Scope(obj : MhScope); // Scopes
     
     IntT(obj : MhInt);
+    UIntT(obj : MhUInt);
     FloatT(obj : MhFloat);
+    HexT(obj : MhHex);
     ImportT(obj : MhImport);
     ReturnT(obj : MhReturn);
     FuncT(obj : MhFunc);
@@ -108,13 +110,38 @@ typedef double   mh_f64;
 
 typedef bool     mh_bool;
 typedef size_t   mh_usize;
+typedef ptrdiff_t mh_isize;
 typedef void     mh_void;
+
+typedef intptr_t  mh_iptr;
+typedef uintptr_t mh_uptr;
+
+typedef char mh_char;
 ";
 
 var func_prefix : String = "mh_func_";
 var var_prefix : String = "mh_var_";
 var const_prefix : String = "mh_const_";
 var type_prefix : String = "mh_";
+
+var int_suffixs : Array<String> = [
+	"i8",
+	"i16",
+	"i32",
+	"i64"
+];
+
+var uint_suffixs : Array<String> = [
+	"u8",
+	"u16",
+	"u32",
+	"u64"
+];
+
+var float_suffixs : Array<String> = [
+	"f32",
+	"f64"
+];
 
 class Main {
 	public static var skip_codes : Array<Int> = [9, 10, 13, 32];
@@ -123,6 +150,11 @@ class Main {
 	public static var commentary_code : Int = 35;
 	
 	public static var expr_parse_stop_list : Array<Token> = [StructKw, ClassKw, FuncKw, IfKw, ElifKw, ElseKw, ForKw, WhileKw];
+	
+	public static inline function error_exit(msg : String) {
+		trace(msg);
+		Sys.exit(1);
+	}
 	
     static function main() {file_parser();}
     
@@ -158,6 +190,7 @@ class Main {
         //trace(tokens);
         // mtokens : Array<Token>, stype : ScopeType, prnt : MhScope = null
         tokens = parse_nums(tokens);
+        tokens = parse_hexs(tokens);
         //for (i in tokens) {
         //	trace(i);
         //}
@@ -176,7 +209,7 @@ class Main {
         global_scope.find_consts();
         
         global_scope.trace_scope_visibilitys();
-        trace(global_scope.tokens);
+        //trace(global_scope.tokens);
         
         var program_source : StringBuf = new StringBuf();
         
@@ -1442,6 +1475,199 @@ class Main {
 		return is_only_int;
 	}
 	
+	public static inline function is_hex_part(str : String) : Bool {
+		var is_only_hp : Bool = false;
+		var hp_count : Int = 0;
+		var not_hp_count : Int = 0;
+		
+		for (i in 0...str.length) {
+			var current_code : Int = str.charCodeAt(i);
+			
+			var is_num_code : Bool = (current_code >= 48) && (current_code <= 57);
+			var is_let_code : Bool = (current_code >= 97) && (current_code <= 102);
+			var is_blet_code : Bool = (current_code >= 65) && (current_code <= 70);
+			
+			if (is_num_code || is_let_code || is_blet_code) {
+				hp_count += 1;
+			}
+			else {
+				not_hp_count += 1;
+			}
+		}
+		
+		if (hp_count > 0) {
+			if (not_hp_count == 0) {
+				is_only_hp = true;
+			}
+		}
+		
+		return is_only_hp;
+	}
+	
+	public static inline function is_hex(str : String) : Bool {
+		var strlen : Int = str.length;
+		if (strlen < 3) {
+			return false;
+		}
+		
+		var first_sym_code : Int = str.charCodeAt(0);
+		var second_sym_code : Int = str.charCodeAt(1);
+		
+		var is_first_0 : Bool = first_sym_code == 48;
+		var is_second_xX : Bool = (second_sym_code | 32) == 120;
+		
+		var is_prefix : Bool = is_first_0 && is_second_xX;
+		
+		if (!is_prefix) {
+			return false;
+		}
+		
+		var after_prefix : String = str.substring(2, str.length);
+		
+		return is_hex_part(after_prefix);
+	}
+	
+	public static inline function is_upper(chr : String) : Bool {
+		return (chr != chr.toLowerCase()) && (chr == chr.toUpperCase());
+	}
+	
+	public static inline function is_lower(chr : String) : Bool {
+		return (chr != chr.toUpperCase()) && (chr == chr.toLowerCase());
+	}
+	
+	public static inline function sym_has_reg(chr : String) : Bool {
+		var upper_test : Bool = is_upper(chr);
+		var lower_test : Bool = is_lower(chr);
+		
+		return upper_test || lower_test;
+	}
+	
+	public static inline function is_ptr_type(str : String, is_first_upper : Bool) : Bool {
+		var strlen : Int = str.length;
+		
+		if (strlen < 4) {
+			return false;
+		}
+		
+		var res_str : String = str.charAt(strlen - 3) + str.charAt(strlen - 2) + str.charAt(strlen - 1);
+		
+		var ptr_str : String = "ptr";
+		if (is_first_upper) {
+			ptr_str = "Ptr";
+		}
+		
+		if (res_str != ptr_str) {
+			return false;
+		}
+		
+		return true;
+	}
+	
+	public static inline function generate_type(str : String) : String {
+		var first_type_sym : String = str.charAt(0);
+			
+		if (!sym_has_reg(first_type_sym)) {
+			error_exit('ERROR: only (letter, not a digit or symbol) allowed in first type charater');
+		}
+		
+		var is_first_sym_upper : Bool = is_upper(first_type_sym);
+		
+		var result_type_str : String = str;
+		
+		if (is_ptr_type(str, is_first_sym_upper)) {
+			result_type_str = get_pure_type(str);
+			result_type_str += "*";
+		}
+		
+		return type_prefix + result_type_str;
+	}
+	
+	public static inline function get_pure_type(str : String) : String {
+		return str.substring(0, str.length - 3);
+	}
+	
+	
+	public static inline function is_int_suffix(str : String) : Bool {
+		return int_suffixs.contains(str);
+	}
+	
+	public static inline function is_uint_suffix(str : String) : Bool {
+		return uint_suffixs.contains(str);
+	}
+	
+	public static inline function is_float_suffix(str : String) : Bool {
+		return float_suffixs.contains(str);
+	}
+	
+	public static function get_bit_from_type(str : String) : Int {
+		var strnum : String = str.substring(1, str.length);
+		
+		switch strnum {
+			case "2":
+				return 2;
+			case "4":
+				return 4;
+			case "8":
+				return 8;
+			case "16":
+				return 16;
+			case "32":
+				return 32;
+			case "64":
+				return 64;
+			case "128":
+				return 128;
+			case "256":
+				return 256;
+			case "512":
+				return 512;
+			case "1024":
+				return 1024;
+			default:
+				error_exit("wtf, bro : get bit type");
+		}
+		
+		return 0;
+	}
+	
+	public static inline function parse_hexs(tokens : Array<Token>) : Array<Token> {
+		var new_tokens : Array<Token> = [];
+		var cont : Bool = true;
+		var max_l : Int = tokens.length;
+		var position : Int = 0;
+		
+		if (max_l == 0) {cont = false;}
+		
+		while (cont) {
+			var current_token : Token = tokens[position];
+			
+			if (current_token.match(Word(_))) {
+				var result : String = switch (current_token) {
+    				case Word(nm): nm;
+    				default: null;
+				};
+				
+				if (is_hex(result)) {
+					var new_hex : MhHex = new MhHex(result);
+					new_tokens.push(HexT(new_hex));
+				}
+				else {
+					new_tokens.push(current_token);
+				}
+			}
+			else {
+				new_tokens.push(current_token);
+			}
+			
+			position += 1;
+			if (position >= max_l) {
+				cont = false;
+			}
+		}
+		
+		return new_tokens;
+	}
+	
 	public static inline function parse_nums(tokens : Array<Token>) : Array<Token> {
 		var new_tokens : Array<Token> = [];
 		var cont : Bool = true;
@@ -1462,8 +1688,14 @@ class Main {
 				var is_first_int : Bool = is_int(result);
 				var is_second_dot : Bool = false;
 				var is_third_int : Bool = false;
-				var result_2 : String = "";
+				var is_third_int_suffix : Bool = false;
+				var is_third_uint_suffix : Bool = false;
+				var is_third_float_suffix : Bool = false;
+				var is_fourth_dot : Bool = false;
+				var is_fifth_float_suffix : Bool = false;
 				
+				var result_2 : String = "";
+				var result_3 : String = "";
 				
 				var dot_pos : Int = position + 1;
 				if (dot_pos < max_l) {
@@ -1473,7 +1705,6 @@ class Main {
 				}
 				
 				var third_pos : Int = position + 2;
-				
 				if (third_pos < max_l) {
 					var third_token : Token = tokens[third_pos];
 					
@@ -1484,25 +1715,83 @@ class Main {
 						};
 						
 						is_third_int = is_int(result_2);
+						is_third_int_suffix = is_int_suffix(result_2);
+						is_third_uint_suffix = is_uint_suffix(result_2);
+						if (is_float_suffix(result_2)) {
+							is_third_float_suffix = true;
+						}
 					}
 				}
 				
-				switch [is_first_int, is_second_dot, is_third_int] {
-					case [true, false, false]:
-						var new_int : MhInt = new MhInt(result);
-						new_tokens.push(IntT(new_int));
-					case [true, true, false]:
-						trace('ERROR: unclosed float');
-						Sys.exit(1);
-					case [true, true, true]:
-						var new_float : MhFloat = new MhFloat(result + "." + result_2);
-						new_tokens.push(FloatT(new_float));
-						position += 2;
-					case [true, false, true]:
-						var new_int : MhInt = new MhInt(result);
-						new_tokens.push(IntT(new_int));
-					default:
-						new_tokens.push(current_token);
+				var dot_2_pos : Int = position + 3;
+				if (dot_2_pos < max_l) {
+					if (tokens[dot_2_pos] == Dot) {
+						is_fourth_dot = true;
+					}
+				}
+				
+				var fifth_pos : Int = position + 4;
+				if (fifth_pos < max_l) {
+					var fifth_token : Token = tokens[fifth_pos];
+					//trace(fifth_token);
+					if (fifth_token.match(Word(_))) {
+						result_3 = switch (fifth_token) {
+    						case Word(nm): nm;
+    						default: null;
+						};
+						//trace(result_3);
+						if (is_float_suffix(result_3)) {
+							is_fifth_float_suffix = true;
+						}
+					}
+				}
+				
+				if (is_first_int) {
+					//trace(result, result_2, result_3);
+					//trace(is_second_dot, is_third_float_suffix, is_fourth_dot, is_fifth_float_suffix);
+					if (is_second_dot) {
+						if (is_third_float_suffix) {
+							error_exit("ERROR: float suffix on int");
+						}
+						
+						if (is_third_int) {
+							if (is_fourth_dot) {
+								if (is_fifth_float_suffix) {
+									var type_bit_count : Int = get_bit_from_type(result_3);
+									var new_float : MhFloat = new MhFloat(result + "." + result_2, type_bit_count, result_3);
+									new_tokens.push(FloatT(new_float));
+									position += 4;
+								}
+								else {
+									error_exit("ERROR: float should be typed, missing suffix");
+								}
+							}
+							else {
+								error_exit("ERROR: any number should be typed, missing suffix (float)");
+							}
+						}
+						else if (is_third_int_suffix) {
+							var type_bit_count : Int = get_bit_from_type(result_2);
+							var new_int : MhInt = new MhInt(result, type_bit_count, result_2);
+							new_tokens.push(IntT(new_int));
+							position += 2;
+						}
+						else if (is_third_uint_suffix) {
+							var type_bit_count : Int = get_bit_from_type(result_2);
+							var new_uint : MhUInt = new MhUInt(result, type_bit_count, result_2);
+							new_tokens.push(UIntT(new_uint));
+							position += 2;
+						}
+						else {
+							error_exit("ERROR: unclosed int, missing suffix");
+						}
+					}
+					else {
+						error_exit("ERROR: any number should be typed, missing suffix (int)");
+					}
+				}
+				else {
+					new_tokens.push(current_token);
 				}
 			}
 			else {
@@ -1518,7 +1807,6 @@ class Main {
 		return new_tokens;
 	}
 	
-	
 }
 
 class TokenContainer {
@@ -1531,13 +1819,44 @@ class TokenContainer {
 
 class MhInt {
 	public var value : String;
+	public var bit_count : Int;
+	public var raw_type_name : String;
 	
-	public function new(val : String) {
+	
+	public function new(val : String, bc : Int, rtn : String) {
 		this.value = val;
+		this.bit_count = bc;
+		this.raw_type_name = rtn;
+	}
+}
+
+class MhUInt {
+	public var value : String;
+	public var bit_count : Int;
+	public var raw_type_name : String;
+	
+	
+	public function new(val : String, bc : Int, rtn : String) {
+		this.value = val;
+		this.bit_count = bc;
+		this.raw_type_name = rtn;
 	}
 }
 
 class MhFloat {
+	public var value : String;
+	public var bit_count : Int;
+	public var raw_type_name : String;
+	
+	
+	public function new(val : String, bc : Int, rtn : String) {
+		this.value = val;
+		this.bit_count = bc;
+		this.raw_type_name = rtn;
+	}
+}
+
+class MhHex {
 	public var value : String;
 	
 	public function new(val : String) {
@@ -1578,8 +1897,8 @@ class MhExpression {
 	public function new(mtokens : Array<Token>, prnt : MhScope = null) {
 		this.tokens = mtokens;
 		this.parent = prnt;
-		//trace('expr:');
-		//trace(tokens);
+		trace('expr:');
+		trace(tokens);
 	}
 }
 
@@ -1655,10 +1974,16 @@ class MhConst {
     			default: null;
 			};
 			
+			var first_name_sym : String = result.charAt(0);
+			
+			if (!Main.sym_has_reg(first_name_sym)) {
+				Main.error_exit('ERROR: only (letter, not a digit or symbol) allowed in first const name charater');
+			}
+			
 			name_str = const_prefix + result;
 		}
 		else {
-			trace('wtf bro (const def, name)');
+			Main.error_exit('wtf bro (const def, name)');
 		}
 		
 		if (typet.match(Word(_))) {
@@ -1667,10 +1992,10 @@ class MhConst {
     			default: null;
 			};
 			
-			type_str = type_prefix + result;
+			type_str = Main.generate_type(result);
 		}
 		else {
-			trace('wtf bro (const def, type)');
+			Main.error_exit('wtf bro (const def, type)');
 		}
 		
 		
@@ -1703,7 +2028,9 @@ class MhFunc {
 			return this.string_cache;
 		}
 		else {
-			return generate_string_raw();
+			this.string_cache = generate_string_raw();
+			this.is_cache_inited = true;
+			return this.string_cache;
 		}
 	}
 	
@@ -1722,10 +2049,16 @@ class MhFunc {
     			default: null;
 			};
 			
+			var first_name_sym : String = result.charAt(0);
+			
+			if (!Main.sym_has_reg(first_name_sym)) {
+				Main.error_exit('ERROR: only (letter, not a digit or symbol) allowed in first func name charater');
+			}
+			
 			name_str = func_prefix + result;
 		}
 		else {
-			trace('wtf bro (func def, name)');
+			Main.error_exit('wtf bro (func def, name)');
 		}
 		
 		if (typet.match(Word(_))) {
@@ -1734,10 +2067,10 @@ class MhFunc {
     			default: null;
 			};
 			
-			type_str = type_prefix + result;
+			type_str = Main.generate_type(result);
 		}
 		else {
-			trace('wtf bro (func def, type)');
+			Main.error_exit('wtf bro (func def, type)');
 		}
 		
 		var func_args_str : String = "";
@@ -1757,8 +2090,6 @@ class MhFunc {
 		
 		func_str = type_str + " " + name_str + "(" + func_args_str + ")";
 		
-		this.string_cache = func_str;
-		this.is_cache_inited = true;
 		return func_str;
 	}
 	
@@ -1788,10 +2119,16 @@ class MhFuncArg {
     			default: null;
 			};
 			
+			var first_name_sym : String = result.charAt(0);
+			
+			if (!Main.sym_has_reg(first_name_sym)) {
+				Main.error_exit('ERROR: only (letter, not a digit or symbol) allowed in first func arg name charater');
+			}
+			
 			name_str = var_prefix + result;
 		}
 		else {
-			trace('wtf bro (func arg, name)');
+			Main.error_exit('wtf bro (func arg, name)');
 		}
 		
 		if (typet.match(Word(_))) {
@@ -1800,10 +2137,10 @@ class MhFuncArg {
     			default: null;
 			};
 			
-			type_str = type_prefix + result;
+			type_str = Main.generate_type(result);
 		}
 		else {
-			trace('wtf bro (func arg, type)');
+			Main.error_exit('wtf bro (func arg, type)');
 		}
 		
 		var end_str : String = type_str + " " + name_str;
