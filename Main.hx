@@ -21,7 +21,9 @@ enum Token {
     IntT(obj : MhInt);
     UIntT(obj : MhUInt);
     FloatT(obj : MhFloat);
-    HexT(obj : MhHex);
+    IHexT(obj : MhiHex);
+    UHexT(obj : MhuHex);
+    FHexT(obj : MhfHex);
     ImportT(obj : MhImport);
     ReturnT(obj : MhReturn);
     FuncT(obj : MhFunc);
@@ -113,8 +115,8 @@ typedef size_t   mh_usize;
 typedef ptrdiff_t mh_isize;
 typedef void     mh_void;
 
-typedef intptr_t  mh_iptr;
-typedef uintptr_t mh_uptr;
+typedef intptr_t  mh_ipt;
+typedef uintptr_t mh_upt;
 
 typedef char mh_char;
 ";
@@ -1586,7 +1588,6 @@ class Main {
 		return str.substring(0, str.length - 3);
 	}
 	
-	
 	public static inline function is_int_suffix(str : String) : Bool {
 		return int_suffixs.contains(str);
 	}
@@ -1647,9 +1648,58 @@ class Main {
     				default: null;
 				};
 				
-				if (is_hex(result)) {
-					var new_hex : MhHex = new MhHex(result);
-					new_tokens.push(HexT(new_hex));
+				var is_first_hex : Bool = is_hex(result);
+				var is_second_dot : Bool = false;
+				var is_third_int_suffix : Bool = false;
+				var is_third_uint_suffix : Bool = false;
+				var is_third_float_suffix : Bool = false;
+				
+				var dot_pos : Int = position + 1;
+				if (dot_pos < max_l) {
+					if (tokens[dot_pos] == Dot) {
+						is_second_dot = true;
+					}
+				}
+				
+				var suffix_pos : Int = position + 2;
+				var result_2 : String = '';
+				
+				if (suffix_pos < max_l) {
+					var suffix_token : Token = tokens[suffix_pos];
+					result_2 = switch (suffix_token) {
+    					case Word(sf): sf;
+    					default: null;
+					};
+					
+					is_third_int_suffix = is_int_suffix(result_2);
+					is_third_uint_suffix = is_uint_suffix(result_2);
+					is_third_float_suffix = is_float_suffix(result_2);
+				}
+				
+				if (is_first_hex) {
+					if (is_second_dot) {
+						if (is_third_int_suffix) {
+							var type_bit_count : Int = get_bit_from_type(result_2);
+							var new_ihex : MhiHex = new MhiHex(result, type_bit_count, result_2);
+							new_tokens.push(IHexT(new_ihex));
+							position += 2;
+						}
+						else if (is_third_uint_suffix) {
+							var type_bit_count : Int = get_bit_from_type(result_2);
+							var new_uhex : MhuHex = new MhuHex(result, type_bit_count, result_2);
+							new_tokens.push(UHexT(new_uhex));
+							position += 2;
+						}
+						else if (is_third_float_suffix) {
+							error_exit("ERROR: float hex is not supported now, sorry");
+						}
+						else {
+							error_exit("ERROR: any hex should be typed, missing suffix");
+						}
+					}
+					else {
+						error_exit("ERROR: any hex should be typed, missing suffix (hex)");
+					}
 				}
 				else {
 					new_tokens.push(current_token);
@@ -1856,11 +1906,43 @@ class MhFloat {
 	}
 }
 
-class MhHex {
+class MhiHex {
 	public var value : String;
+	public var bit_count : Int;
+	public var raw_type_name : String;
 	
-	public function new(val : String) {
+	
+	public function new(val : String, bc : Int, rtn : String) {
 		this.value = val;
+		this.bit_count = bc;
+		this.raw_type_name = rtn;
+	}
+}
+
+class MhuHex {
+	public var value : String;
+	public var bit_count : Int;
+	public var raw_type_name : String;
+	
+	
+	public function new(val : String, bc : Int, rtn : String) {
+		this.value = val;
+		this.bit_count = bc;
+		this.raw_type_name = rtn;
+	}
+}
+
+
+class MhfHex {
+	public var value : String;
+	public var bit_count : Int;
+	public var raw_type_name : String;
+	
+	
+	public function new(val : String, bc : Int, rtn : String) {
+		this.value = val;
+		this.bit_count = bc;
+		this.raw_type_name = rtn;
 	}
 }
 
