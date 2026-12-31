@@ -2445,7 +2445,15 @@ class MhScope {
 	}
 	
 	public function add_const_to_visibility(ca : MhConst) {
-		local_scope_const.push(ca);
+		var ca_name : String = ca.raw_name;
+		var is_in_tree : MhConst = tree_has_word_const(ca_name);
+		
+		if (is_in_tree == null) {
+			local_scope_const.push(ca);
+		}
+		else {
+			Main.error_exit("ERROR: constant redefinition : " + ca_name);
+		}
 	}
 	
 	public function trace_scope_visibilitys() {
@@ -2518,6 +2526,37 @@ class MhScope {
 		return null;
 	}
 	
+	public function tree_has_word_const(nm_word : String) : MhConst {
+		var cont : Bool = true;
+		
+		var current_scope : MhScope = this;
+		while (cont) {
+			var found_const : MhConst = current_scope.scope_has_word_const(nm_word);
+			
+			if (found_const != null) {
+				return found_const;
+			}
+			
+			current_scope = current_scope.parent;
+			
+			if (current_scope == null) {
+				return null;
+			}
+		}
+		
+		return null;
+	}
+	
+	// return type if has, null if not
+	public function scope_has_word_const(nm_word : String) : MhConst {
+		for (i in local_scope_const) {
+			if (i.raw_name == nm_word) {
+				return i;
+			}
+		}
+		
+		return null;
+	}
 	
 	public function tree_has_word_func(nm_word : String) : MhFunc {
 		var cont : Bool = true;
