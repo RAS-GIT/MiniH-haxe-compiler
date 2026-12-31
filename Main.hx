@@ -713,7 +713,7 @@ class Main {
 		if ((tklen != 3) && (tklen != 5)) {
 			trace('ERROR: wrong pattern in function definition args');
 			trace ('in');
-			for (i in tokens) {trace(i);}
+			trace(tokens);
 			Sys.exit(1);
 		}
 		
@@ -1921,6 +1921,44 @@ class Main {
 		}
 	}
 	
+	public static inline function extract_type_from_token_static(in_token : Token) : String {
+		switch (in_token) {
+			case IntT(obj):
+				return obj.raw_type_name;
+			case UIntT(obj):
+				return obj.raw_type_name;
+			case FloatT(obj):
+				return obj.raw_type_name;
+			case IHexT(obj):
+				return obj.raw_type_name;
+			case UHexT(obj):
+				return obj.raw_type_name;
+			case FHexT(obj):
+				return obj.raw_type_name;
+			case ExprParentesisT(obj):
+				return obj.raw_type_name;
+			default: return null;
+		}
+	}
+	
+	public static inline function extract_type_from_token_static_oneword(in_token : Token) : String {
+		switch (in_token) {
+			case IntT(obj):
+				return obj.raw_type_name;
+			case UIntT(obj):
+				return obj.raw_type_name;
+			case FloatT(obj):
+				return obj.raw_type_name;
+			case IHexT(obj):
+				return obj.raw_type_name;
+			case UHexT(obj):
+				return obj.raw_type_name;
+			case FHexT(obj):
+				return obj.raw_type_name;
+			default: return null;
+		}
+	}
+	
 	public static inline function word_to_str(wrd : Token) : String {
 		var result : String = '';
 		if (wrd.match(Word(_))) {
@@ -2277,6 +2315,22 @@ class MhFuncArg {
 		this.raw_name = nm;
 		this.raw_type_name = tp;
 		this.default_val = def_val;
+		
+		if (def_val != Nothing) {
+			this.typecheck();
+		}
+	}
+	
+	public function typecheck() {
+		var etype : String = Main.extract_type_from_token_static_oneword(this.default_val);
+		
+		if (etype == null) {
+			Main.error_exit('ERROR: function args support only static constants as default : ' + raw_name);
+		}
+		
+		if (etype != raw_type_name) {
+			Main.error_exit('ERROR: incompatible constant type as default val ; ' + raw_name + " : " + raw_type_name + " = " + etype);
+		}
 	}
 	
 	public function generate_string() : String {
@@ -2574,7 +2628,6 @@ class MhScope {
 		return null;
 	}
 	
-	// return type if has, null if not
 	public function scope_has_word_const(nm_word : String) : MhConst {
 		for (i in local_scope_const) {
 			if (i.raw_name == nm_word) {
