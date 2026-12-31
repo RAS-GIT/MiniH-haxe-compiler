@@ -147,6 +147,28 @@ var float_suffixs : Array<String> = [
 	"f64"
 ];
 
+var reserved_function_names : Array<String> = [
+	"link",
+	"real",
+	"setraw",
+	"usize",
+	"isize",
+	"void",
+	"ipt",
+	"upt",
+	"void",
+	"i8",
+	"i16",
+	"i32",
+	"i64",
+	"u8",
+	"u16",
+	"u32",
+	"u64",
+	"f32",
+	"f64"
+];
+
 class Main {
 	public static var skip_codes : Array<Int> = [9, 10, 13, 32];
 	public static var service_codes : Array<Int> = [58, 59, 60, 61, 62, 45, 43, 42, 47, 40, 41, 91, 93, 123, 125, 44, 46, 33, 38, 124];
@@ -2419,6 +2441,11 @@ class MhScope {
 		if (is_scope_valid) {
 			var fa_name : String = fa.raw_name;
 			var is_in_scope : MhFunc = scope_has_word_func(fa_name);
+			var is_reserved : Bool = reserved_function_names.contains(fa_name);
+			
+			if (is_reserved) {
+				Main.error_exit("ERROR: try to redefine reserved function names : " + fa_name);
+			}
 			
 			if (is_in_scope == null) {
 				local_scope_funcs.push(fa);
