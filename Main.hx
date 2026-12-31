@@ -639,7 +639,10 @@ class Main {
 			
 		}
 		
-		var endfnc : MhFunc = new MhFunc(function_name, function_type, func_args, parent);
+		var raw_name : String = word_to_str(function_name);
+		var raw_type_name : String = word_to_str(function_type);
+		
+		var endfnc : MhFunc = new MhFunc(raw_name, raw_type_name, func_args, parent);
 		
 		return endfnc;
 	}
@@ -654,7 +657,10 @@ class Main {
 				Sys.exit(1);
 			}
 			
-			var fnarg : MhFuncArg = new MhFuncArg(tokens[0], tokens[2]);
+			var nm : String = word_to_str(tokens[0]);
+			var tp : String = word_to_str(tokens[2]);
+			
+			var fnarg : MhFuncArg = new MhFuncArg(nm, tp);
 			
 			return fnarg;
 		}
@@ -672,7 +678,10 @@ class Main {
 				Sys.exit(1);
 			}
 			
-			var fnarg : MhFuncArg = new MhFuncArg(tokens[0], tokens[2], tokens[4]);
+			var nm : String = word_to_str(tokens[0]);
+			var tp : String = word_to_str(tokens[2]);
+			
+			var fnarg : MhFuncArg = new MhFuncArg(nm, tp, tokens[4]);
 			
 			return fnarg;
 		}
@@ -910,7 +919,8 @@ class Main {
 			Sys.exit(1);
 		}
 		
-		var nw_fort : MhFor = new MhFor(vari_token, tk, parent);
+		var raw_vari : String = word_to_str(vari_token);
+		var nw_fort : MhFor = new MhFor(raw_vari, tk, parent);
 		
 		return nw_fort;
 	}
@@ -984,7 +994,9 @@ class Main {
 			path_tokens.push(curr_token);
 		}
 		
-		var imp : MhImport = new MhImport(path_tokens, name_t, parent);
+		var raw_name : String = word_to_str(name_t);
+		
+		var imp : MhImport = new MhImport(path_tokens, raw_name, parent);
 		
 		return imp;
 	}
@@ -1068,7 +1080,10 @@ class Main {
 			Sys.exit(1);
 		}
 		
-		var evar : MhVar = new MhVar(vname, vtype, deft, parent);
+		var raw_name : String = word_to_str(vname);
+		var raw_type_name : String = word_to_str(vtype);
+		
+		var evar : MhVar = new MhVar(raw_name, raw_type_name, deft, parent);
 		
 		return evar;
 	}
@@ -1153,7 +1168,9 @@ class Main {
 			Sys.exit(1);
 		}
 		
-		var evar : MhConst = new MhConst(vname, vtype, deft, parent);
+		var raw_name : String = word_to_str(vname);
+		var raw_type_name : String = word_to_str(vtype);
+		var evar : MhConst = new MhConst(raw_name, raw_type_name, deft, parent);
 		
 		return evar;
 	}
@@ -1857,13 +1874,73 @@ class Main {
 		return new_tokens;
 	}
 	
+	
+	public static inline function extract_type_from_token(in_token : Token) : String {
+		switch (in_token) {
+			case IntT(obj):
+				return null;
+			default: return null;
+		}
+	}
+	
+	public static inline function word_to_str(wrd : Token) : String {
+		var result : String = '';
+		if (wrd.match(Word(_))) {
+			result = switch (wrd) {
+    			case Word(st): st;
+    			default: null;
+			};
+		}
+		
+		return result;
+	}
+}
+
+class MhFunctionCall {
+	public var parent : MhScope;
+	public var prototype : MhFunc;
+	public var raw_name : String;
+	public var raw_type_name : String;
+	public var call_expr : Array<TokenContainer> = [];
+	
+	public function new(ce : Array<TokenContainer>, prnt : MhScope = null) {
+		this.call_expr = ce;
+		this.parent = prnt;
+	}
+	
+	public function call_check() {
+		
+	}
+	
+}
+
+class MhExprParentesis {
+	public var parent : MhScope;
+	public var raw_type_name : String;
+	public var tokens : Array<Token>;
+	
+	public function new(mtokens : Array<Token>, prnt : MhScope = null) {
+		this.tokens = mtokens;
+		this.parent = prnt;
+	}
+	
+	public function typecheck() {
+		
+	}
 }
 
 class TokenContainer {
 	public var tokens : Array<Token> = [];
+	public var raw_type_name : String;
 	
 	public function new(mtokens : Array<Token>) {
 		this.tokens = mtokens;
+		//trace('token container');
+		//trace(tokens);
+	}
+	
+	public function typecheck() {
+		
 	}
 }
 
@@ -1949,11 +2026,11 @@ class MhfHex {
 class MhImport {
 	public var parent : MhScope;
 	public var path : Array<Token> = [];
-	public var name : Token;
+	public var raw_name : String = "";
 	
-	public function new(pt : Array<Token>, nm : Token = Nothing, prnt : MhScope = null) {
+	public function new(pt : Array<Token>, nm : String, prnt : MhScope = null) {
 		this.path = pt;
-		this.name = nm;
+		this.raw_name = nm;
 		this.parent = prnt;
 		//trace('import:');
 		//trace(pt);
@@ -1963,6 +2040,7 @@ class MhImport {
 class MhReturn {
 	public var parent : MhScope;
 	public var tokens : Array<Token> = [];
+	public var raw_type_name : String = "";
 	
 	public function new(ttk : Array<Token>, prnt : MhScope = null) {
 		this.tokens = ttk;
@@ -1970,11 +2048,17 @@ class MhReturn {
 		//trace('return:');
 		//trace(ttk);
 	}
+	
+	public function typecheck() {
+		
+	}
 }
 
 class MhExpression {
 	public var parent : MhScope;
 	public var tokens : Array<Token> = [];
+	public var type : Token;
+	public var raw_type_name : String = "";
 	
 	public function new(mtokens : Array<Token>, prnt : MhScope = null) {
 		this.tokens = mtokens;
@@ -1982,12 +2066,20 @@ class MhExpression {
 		trace('expr:');
 		trace(tokens);
 	}
+	
+	public function typecheck() {
+		
+	}
 }
 
 class MhAssignment {
 	public var parent : MhScope;
 	public var left : Array<Token> = [];
 	public var right : Array<Token> = [];
+	public var left_type : Token;
+	public var right_type : Token;
+	public var left_raw_type : String = "";
+	public var right_raw_type : String = "";
 	public var eq_mod : Token;
 	
 	public function new(lf : Array<Token>, rg : Array<Token>, em : Token = Nothing, prnt : MhScope = null) {
@@ -2009,14 +2101,14 @@ class MhAssignment {
 class MhVar {
 	public var parent : MhScope;
 	
-	public var name : Token;
-	public var type : Token;
+	public var raw_name : String = "";
+	public var raw_type_name : String = "";
 	
 	public var default_tokens : Array<Token> = [];
 	
-	public function new(nm : Token, tp : Token, def : Array<Token>, prnt : MhScope = null) {
-		this.name = nm;
-		this.type = tp;
+	public function new(nm : String, tp : String, def : Array<Token>, prnt : MhScope = null) {
+		this.raw_name = nm;
+		this.raw_type_name = tp;
 		this.default_tokens = def;
 		this.parent = prnt;
 		//this.default_tokens = Main.parse_nums(this.default_tokens);
@@ -2028,14 +2120,14 @@ class MhVar {
 class MhConst {
 	public var parent : MhScope;
 	
-	public var name : Token;
-	public var type : Token;
+	public var raw_name : String = "";
+	public var raw_type_name : String = "";
 	
 	public var default_tokens : Array<Token> = [];
 	
-	public function new(nm : Token, tp : Token, def : Array<Token>, prnt : MhScope = null) {
-		this.name = nm;
-		this.type = tp;
+	public function new(nm : String, tp : String, def : Array<Token>, prnt : MhScope = null) {
+		this.raw_name = nm;
+		this.raw_type_name = tp;
 		this.default_tokens = def;
 		this.parent = prnt;
 		//this.default_tokens = Main.parse_nums(this.default_tokens);
@@ -2047,38 +2139,19 @@ class MhConst {
 		var type_str : String = "";
 		var name_str : String = "";
 		
-		var namet : Token = this.name;
-		var typet : Token = this.type;
+		var result : String = raw_name;
 		
-		if (namet.match(Word(_))) {
-			var result : String = switch (namet) {
-    			case Word(nm): nm;
-    			default: null;
-			};
-			
-			var first_name_sym : String = result.charAt(0);
-			
-			if (!Main.sym_has_reg(first_name_sym)) {
-				Main.error_exit('ERROR: only (letter, not a digit or symbol) allowed in first const name charater');
-			}
-			
-			name_str = const_prefix + result;
-		}
-		else {
-			Main.error_exit('wtf bro (const def, name)');
+		var first_name_sym : String = result.charAt(0);
+		
+		if (!Main.sym_has_reg(first_name_sym)) {
+			Main.error_exit('ERROR: only (letter, not a digit or symbol) allowed in first const name charater');
 		}
 		
-		if (typet.match(Word(_))) {
-			var result : String = switch (typet) {
-    			case Word(nm): nm;
-    			default: null;
-			};
-			
-			type_str = Main.generate_type(result);
-		}
-		else {
-			Main.error_exit('wtf bro (const def, type)');
-		}
+		name_str = const_prefix + result;
+		
+		var result_1 : String = raw_type_name;
+		
+		type_str = Main.generate_type(result_1);
 		
 		
 		return '';
@@ -2088,17 +2161,17 @@ class MhConst {
 class MhFunc {
 	public var parent : MhScope;
 	
-	public var name : Token;
-	public var type : Token;
+	public var raw_name : String = "";
+	public var raw_type_name : String = "";
 	
 	public var args : Array<MhFuncArg>;
 	
 	public var string_cache : String = "";
 	public var is_cache_inited : Bool = false;
 	
-	public function new(nm : Token, tp : Token, arg : Array<MhFuncArg>, prnt : MhScope = null) {
-		this.name = nm;
-		this.type = tp;
+	public function new(nm : String, tp : String, arg : Array<MhFuncArg>, prnt : MhScope = null) {
+		this.raw_name = nm;
+		this.raw_type_name = tp;
 		this.args = arg;
 		this.parent = prnt;
 		//trace('func:');
@@ -2122,38 +2195,19 @@ class MhFunc {
 		var type_str : String = "";
 		var name_str : String = "";
 		
-		var namet : Token = this.name;
-		var typet : Token = this.type;
+		var result : String = this.raw_name;
 		
-		if (namet.match(Word(_))) {
-			var result : String = switch (namet) {
-    			case Word(nm): nm;
-    			default: null;
-			};
-			
-			var first_name_sym : String = result.charAt(0);
-			
-			if (!Main.sym_has_reg(first_name_sym)) {
-				Main.error_exit('ERROR: only (letter, not a digit or symbol) allowed in first func name charater');
-			}
-			
-			name_str = func_prefix + result;
-		}
-		else {
-			Main.error_exit('wtf bro (func def, name)');
+		var first_name_sym : String = result.charAt(0);
+		
+		if (!Main.sym_has_reg(first_name_sym)) {
+			Main.error_exit('ERROR: only (letter, not a digit or symbol) allowed in first func name charater');
 		}
 		
-		if (typet.match(Word(_))) {
-			var result : String = switch (typet) {
-    			case Word(nm): nm;
-    			default: null;
-			};
+		name_str = func_prefix + result;
+		
+		var result_1 : String = this.raw_type_name;
 			
-			type_str = Main.generate_type(result);
-		}
-		else {
-			Main.error_exit('wtf bro (func def, type)');
-		}
+		type_str = Main.generate_type(result_1);
 		
 		var func_args_str : String = "";
 		var arg_l = args.length;
@@ -2178,13 +2232,13 @@ class MhFunc {
 }
 
 class MhFuncArg {
-	public var name : Token;
-	public var type : Token;
+	public var raw_name : String = "";
+	public var raw_type_name : String = "";
 	public var default_val : Token;
 	
-	public function new(nm : Token, tp : Token, def_val : Token = Nothing) {
-		this.name = nm;
-		this.type = tp;
+	public function new(nm : String, tp : String, def_val : Token = Nothing) {
+		this.raw_name = nm;
+		this.raw_type_name = tp;
 		this.default_val = def_val;
 	}
 	
@@ -2192,38 +2246,19 @@ class MhFuncArg {
 		var name_str : String = "";
 		var type_str : String = "";
 		
-		var namet : Token = this.name;
-		var typet : Token = this.type;
+		var result : String = raw_name;
 		
-		if (namet.match(Word(_))) {
-			var result : String = switch (namet) {
-    			case Word(nm): nm;
-    			default: null;
-			};
-			
-			var first_name_sym : String = result.charAt(0);
-			
-			if (!Main.sym_has_reg(first_name_sym)) {
-				Main.error_exit('ERROR: only (letter, not a digit or symbol) allowed in first func arg name charater');
-			}
-			
-			name_str = var_prefix + result;
-		}
-		else {
-			Main.error_exit('wtf bro (func arg, name)');
+		var first_name_sym : String = result.charAt(0);
+		
+		if (!Main.sym_has_reg(first_name_sym)) {
+			Main.error_exit('ERROR: only (letter, not a digit or symbol) allowed in first func arg name charater');
 		}
 		
-		if (typet.match(Word(_))) {
-			var result : String = switch (typet) {
-    			case Word(nm): nm;
-    			default: null;
-			};
-			
-			type_str = Main.generate_type(result);
-		}
-		else {
-			Main.error_exit('wtf bro (func arg, type)');
-		}
+		name_str = var_prefix + result;
+		
+		var result_1 : String = raw_type_name;
+		
+		type_str = Main.generate_type(result_1);
 		
 		var end_str : String = type_str + " " + name_str;
 		
@@ -2250,11 +2285,11 @@ class MhIf {
 
 class MhFor {
 	public var parent : MhScope;
-	public var vari_token : Token;
+	public var raw_vari_token : String;
 	public var statement : Array<TokenContainer>;
 	
-	public function new(vari : Token, stt : Array<TokenContainer>, prnt = null) {
-		this.vari_token = vari;
+	public function new(vari : String, stt : Array<TokenContainer>, prnt = null) {
+		this.raw_vari_token = vari;
 		this.statement = stt;
 		this.parent = prnt;
 		//trace('for:');
@@ -2379,21 +2414,21 @@ class MhScope {
 	public function trace_scope_visibilitys() {
 		trace('FUNCS : ');
 		for (i in local_scope_funcs) {
-			trace(i.name, i.type, i.args);
+			trace(i.raw_name, i.raw_type_name, i.args);
 		}
 		
 		trace('');
 		trace('VARS : ');
 		
 		for (i in local_scope_vars) {
-			trace(i.name, i.type, i.default_tokens);
+			trace(i.raw_name, i.raw_type_name, i.default_tokens);
 		}
 		
 		trace('');
 		trace('CONSTS : ');
 		
 		for (i in local_scope_const) {
-			trace(i.name, i.type, i.default_tokens);
+			trace(i.raw_name, i.raw_type_name, i.default_tokens);
 		}
 	}
 	
