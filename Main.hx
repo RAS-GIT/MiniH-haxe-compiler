@@ -2415,11 +2415,33 @@ class MhScope {
 	}
 	
 	public function add_func_to_visibility(fa : MhFunc) {
-		local_scope_funcs.push(fa);
+		var is_scope_valid : Bool = (scope_type == GlobalScope) || (scope_type == StructScope);
+		if (is_scope_valid) {
+			var fa_name : String = fa.raw_name;
+			var is_in_scope : MhFunc = scope_has_word_func(fa_name);
+			
+			if (is_in_scope == null) {
+				local_scope_funcs.push(fa);
+			}
+			else {
+				Main.error_exit("ERROR: function redefinition : " + fa_name);
+			}
+		}
+		else {
+			Main.error_exit("ERROR: functions can be defined only in : GlobalScope, StructScope");
+		}
 	}
 	
 	public function add_var_to_visibility(va : MhVar) {
-		local_scope_vars.push(va);
+		var va_name : String = va.raw_name;
+		var is_in_tree : MhVar = tree_has_word_var(va_name);
+		
+		if (is_in_tree == null) {
+			local_scope_vars.push(va);
+		}
+		else {
+			Main.error_exit("ERROR: variable redefinition : " + va_name);
+		}
 	}
 	
 	public function add_const_to_visibility(ca : MhConst) {
@@ -2464,8 +2486,68 @@ class MhScope {
 	
 	public function get_scope_return() : Int {return 0;}
 	
-	public function tree_has_word_var(word : String) {
+	public function tree_has_word_var(nm_word : String) : MhVar {
+		var cont : Bool = true;
 		
+		var current_scope : MhScope = this;
+		while (cont) {
+			var found_var : MhVar = current_scope.scope_has_word_var(nm_word);
+			
+			if (found_var != null) {
+				return found_var;
+			}
+			
+			current_scope = current_scope.parent;
+			
+			if (current_scope == null) {
+				return null;
+			}
+		}
+		
+		return null;
+	}
+	
+	// return type if has, null if not
+	public function scope_has_word_var(nm_word : String) : MhVar {
+		for (i in local_scope_vars) {
+			if (i.raw_name == nm_word) {
+				return i;
+			}
+		}
+		
+		return null;
+	}
+	
+	
+	public function tree_has_word_func(nm_word : String) : MhFunc {
+		var cont : Bool = true;
+		
+		var current_scope : MhScope = this;
+		while (cont) {
+			var found_func : MhFunc = current_scope.scope_has_word_func(nm_word);
+			
+			if (found_func != null) {
+				return found_func;
+			}
+			
+			current_scope = current_scope.parent;
+			
+			if (current_scope == null) {
+				return null;
+			}
+		}
+		
+		return null;
+	}
+	
+	public function scope_has_word_func(nm_word : String) : MhFunc {
+		for (i in local_scope_funcs) {
+			if (i.raw_name == nm_word) {
+				return i;
+			}
+		}
+		
+		return null;
 	}
 }
 
