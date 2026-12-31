@@ -24,6 +24,8 @@ enum Token {
     IHexT(obj : MhiHex);
     UHexT(obj : MhuHex);
     FHexT(obj : MhfHex);
+    FunctionCallT(obj : MhFunctionCall);
+    ExprParentesisT(obj : MhExprParentesis);
     ImportT(obj : MhImport);
     ReturnT(obj : MhReturn);
     FuncT(obj : MhFunc);
@@ -1878,7 +1880,21 @@ class Main {
 	public static inline function extract_type_from_token(in_token : Token) : String {
 		switch (in_token) {
 			case IntT(obj):
-				return null;
+				return obj.raw_type_name;
+			case UIntT(obj):
+				return obj.raw_type_name;
+			case FloatT(obj):
+				return obj.raw_type_name;
+			case IHexT(obj):
+				return obj.raw_type_name;
+			case UHexT(obj):
+				return obj.raw_type_name;
+			case FHexT(obj):
+				return obj.raw_type_name;
+			case FunctionCallT(obj):
+				return obj.raw_type_name;
+			case ExprParentesisT(obj):
+				return obj.raw_type_name;
 			default: return null;
 		}
 	}
@@ -2057,7 +2073,6 @@ class MhReturn {
 class MhExpression {
 	public var parent : MhScope;
 	public var tokens : Array<Token> = [];
-	public var type : Token;
 	public var raw_type_name : String = "";
 	
 	public function new(mtokens : Array<Token>, prnt : MhScope = null) {
